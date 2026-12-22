@@ -84,6 +84,38 @@ export function commonPrice({ variants }: ProductDetails): number | undefined {
 
 const unique = (values: string[]) => [...new Set(values)];
 
+const PRESET_ORDER = [...SIZE_PRESETS.clothing, ...SIZE_PRESETS.shoe];
+
+/** Preset sizes in preset order, then numeric custom sizes ascending, then the rest in the given order. */
+export function sortSizes(sizes: string[]): string[] {
+  const custom = sizes.filter((size) => !PRESET_ORDER.includes(size));
+  const isNumeric = (size: string) => !Number.isNaN(Number(size));
+  return [
+    ...PRESET_ORDER.filter((size) => sizes.includes(size)),
+    ...custom.filter(isNumeric).sort((a, b) => Number(a) - Number(b)),
+    ...custom.filter((size) => !isNumeric(size)),
+  ];
+}
+
+/**
+ * Whether a combination stays missing on save: the loaded matrix has an original size and an original color
+ * without a variant, and no stock was typed for it.
+ */
+export function isGap(
+  original: ProductFormState,
+  sizeStocks: Record<string, number>,
+  color: string,
+  size: string,
+): boolean {
+  const key = stockKey(color, size);
+  return (
+    original.selectedSizes.includes(size) &&
+    original.selectedColors.includes(color) &&
+    !(key in original.sizeStocks) &&
+    !(key in sizeStocks)
+  );
+}
+
 function detectSizeMode(sizes: string[]): string {
   if (sizes.length > 0 && sizes.every((size) => SIZE_PRESETS.onesize.includes(size))) return 'onesize';
   return ['clothing', 'shoe'].find((mode) => sizes.some((size) => SIZE_PRESETS[mode].includes(size))) ?? 'custom';
@@ -96,7 +128,7 @@ function detectProductType(sizeMode: string, category: string): string {
 
 export function toFormState(product: ProductDetails): ProductFormState {
   const { name, category, brand, description, images, variants } = product;
-  const sizes = unique(variants.map((v) => v.size));
+  const sizes = sortSizes(unique(variants.map((v) => v.size)));
   const colors = unique(variants.map((v) => v.color));
   const sizeMode = detectSizeMode(sizes);
 
@@ -117,14 +149,11 @@ export function toFormState(product: ProductDetails): ProductFormState {
   };
 }
 
-/**
- * Compares the size/color matrix of the form with the loaded variants. The loaded matrix may have gaps:
- * a missing combination of an original size and an original color is created only if its stock was typed.
- */
-export function diffVariants({ variants }: ProductDetails, form: ProductFormState): VariantChanges {
+/** Compares the size/color matrix of the form with the loaded variants; gaps of the loaded matrix are not created. */
+export function diffVariants(product: ProductDetails, form: ProductFormState): VariantChanges {
+  const { variants } = product;
   const { selectedSizes, selectedColors, sizeStocks } = form;
-  const sizes = new Set(variants.map((v) => v.size));
-  const colors = new Set(variants.map((v) => v.color));
+  const original = toFormState(product);
   // For duplicates of one combination the last one wins, as it does in `toFormState`.
   const byKey = new Map(variants.map((v) => [stockKey(v.color, v.size), v]));
   const changes: VariantChanges = {
@@ -140,7 +169,7 @@ export function diffVariants({ variants }: ProductDetails, form: ProductFormStat
       const stock = sizeStocks[key] ?? 0;
       if (existing) {
         if (stock !== existing.stock) changes.update.push({ id: existing.id, stock, expectedStock: existing.stock });
-      } else if (key in sizeStocks || !sizes.has(size) || !colors.has(color)) {
+      } else if (!isGap(original, sizeStocks, color, size)) {
         changes.create.push({ size, color, stock });
       }
     }

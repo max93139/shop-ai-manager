@@ -1,7 +1,9 @@
 import {
   buildUpdate,
   diffVariants,
+  isGap,
   isValidPrice,
+  sortSizes,
   toFormState,
   type ProductDetails,
   type ProductFormState,
@@ -67,6 +69,39 @@ describe('toFormState', () => {
 
   it('leaves the price empty when variants have different prices', () => {
     expect(toFormState(product([['1', 'Black', 'M', 1, 100], ['2', 'Black', 'L', 1, 120]])).price).toBe('');
+  });
+});
+
+describe('sortSizes', () => {
+  it.each([
+    ['clothing', ['XXL', 'M', 'XS', 'L', 'S', 'XL'], ['XS', 'S', 'M', 'L', 'XL', 'XXL']],
+    ['shoe', ['43', '36', '40'], ['36', '40', '43']],
+    ['custom after preset', ['Kids M', '110', '3XL', '98', 'L', 'S'], ['S', 'L', '98', '110', 'Kids M', '3XL']],
+  ])('puts %s sizes in order', (_, sizes, sorted) => {
+    const given = [...sizes];
+    expect(sortSizes(given)).toEqual(sorted);
+    expect(given).toEqual(sizes);
+  });
+
+  it('orders the sizes of a loaded product without changing its variants', () => {
+    const shuffled = product([['1', 'Black', 'M', 1], ['2', 'Black', 'L', 2], ['3', 'Black', 'S', 3]]);
+    const form = toFormState(shuffled);
+    expect(form.selectedSizes).toEqual(['S', 'M', 'L']);
+    expect(diffVariants(shuffled, form)).toEqual({ create: [], update: [], delete: [] });
+  });
+});
+
+describe('isGap', () => {
+  const original = toFormState(sparse);
+
+  it.each([
+    ['a missing original combination', 'Black', 'XL', original.sizeStocks, true],
+    ['a missing combination with typed stock', 'Black', 'XL', { 'Black:::XL': 0 }, false],
+    ['an existing variant with cleared stock', 'Black', 'M', {}, false],
+    ['a new size', 'Black', 'L', original.sizeStocks, false],
+    ['a new color', 'Navy', 'M', original.sizeStocks, false],
+  ])('for %s', (_, color, size, sizeStocks, expected) => {
+    expect(isGap(original, sizeStocks, color, size)).toBe(expected);
   });
 });
 

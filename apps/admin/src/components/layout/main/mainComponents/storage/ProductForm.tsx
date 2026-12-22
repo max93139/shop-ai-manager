@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   FormHeader,
   ImageUploader,
@@ -17,6 +17,7 @@ import {
   diffVariants,
   isValidPrice,
   normalizePrice,
+  sortSizes,
   toFormState,
   type ColorOption,
   type ProductDetails as LoadedProduct,
@@ -125,7 +126,8 @@ export default function ProductForm({ onBack, onSave, initial, onReload }: Produ
   // Type & Sizes State
   const [productType, setProductType] = useState(original?.productType ?? 'apparel');
   const [sizeMode, setSizeMode] = useState(original?.sizeMode ?? 'clothing');
-  const [selectedSizes, setSelectedSizes] = useState<string[]>(original?.selectedSizes ?? ['M']);
+  const [pickedSizes, setSelectedSizes] = useState<string[]>(original?.selectedSizes ?? ['M']);
+  const selectedSizes = useMemo(() => sortSizes(pickedSizes), [pickedSizes]);
   const [customSizes, setCustomSizes] = useState<string[]>(original?.customSizes ?? []);
 
   // Colors State

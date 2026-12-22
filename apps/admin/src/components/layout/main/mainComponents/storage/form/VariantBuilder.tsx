@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import AddColorModal from './AddColorModal';
 import { useTranslation } from '@/hooks/useTranslation';
-import { SIZE_PRESETS, stockKey, type ColorOption, type ProductFormState } from '@/utils/productForm';
+import { SIZE_PRESETS, isGap, stockKey, type ColorOption, type ProductFormState } from '@/utils/productForm';
 
 export interface VariantBuilderProps {
   productType: string;
@@ -173,11 +173,12 @@ export default function VariantBuilder({
     return sizeStocks[size] ?? 0;
   };
 
-  /** When editing, 0 is a real stock and an empty field is a combination that does not exist. */
+  /** When editing, 0 is a real stock and a dash is a combination that will not be created. */
   const stockInputProps = (size: string, colorName?: string) => {
     const stock = getStockForSize(size, colorName);
     const isKnownZero = original && colorName && stockKey(colorName, size) in sizeStocks;
-    return { value: stock === 0 && !isKnownZero ? '' : stock, placeholder: original ? '—' : '0' };
+    const isMissing = original && (!colorName || isGap(original, sizeStocks, colorName, size));
+    return { value: stock === 0 && !isKnownZero ? '' : stock, placeholder: isMissing ? '—' : '0' };
   };
 
   // Stock Change Handler
