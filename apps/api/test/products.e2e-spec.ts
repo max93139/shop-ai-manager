@@ -191,22 +191,41 @@ describe('products', () => {
     ])('%s saved while it waits for the product', async (_, stored, sent, concurrent) => {
       const { id } = await createCoat();
       await prisma.product.update({ where: { id }, data: stored });
-      const waitingForLock = async () => {
+      const isBlocking = async (holder: number) => {
         const [{ count }] = await prisma.$queryRaw<{ count: number }[]>`
           SELECT count(*)::int AS count FROM pg_stat_activity
-          WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+          WHERE ${holder}::int = ANY(pg_blocking_pids(pid))`;
         return count > 0;
       };
 
       let response: Promise<request.Response> | undefined;
+      let settled = false;
+      let blocked = false;
       await prisma.$transaction(async (tx) => {
+        const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
         // Locks the row until commit, like another edit of the same product that is still running.
         await tx.product.update({ where: { id }, data: concurrent });
-        response = patch(id, sent).then((res) => res);
-        while (!(await waitingForLock())) await new Promise((resolve) => setTimeout(resolve, 10));
+        response = patch(id, sent).then(
+          (res) => {
+            settled = true;
+            return res;
+          },
+          (error) => {
+            settled = true;
+            throw error;
+          },
+        );
+        // Must end before Prisma's 5 s transaction timeout, also when the request never waits.
+        const deadline = Date.now() + 3000;
+        while (!blocked && !settled && Date.now() < deadline) {
+          blocked = await isBlocking(pid);
+          if (!blocked) await new Promise((resolve) => setTimeout(resolve, 10));
+        }
       });
 
-      expect((await response)?.status).toBe(200);
+      const status = (await response)?.status;
+      expect(blocked).toBe(true);
+      expect(status).toBe(200);
       expect((await get(id)).body).toMatchObject({ brand: 'Prada', description: 'Льон' });
     });
 
