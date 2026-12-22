@@ -2,7 +2,6 @@
 
 import React, { useState } from 'react';
 import { Package, Pencil, Trash2 } from 'lucide-react';
-import EditProductModal from './EditProductModal';
 import { useAppDispatch } from '../../../../../store';
 import {
   updateVariant,
@@ -11,13 +10,18 @@ import {
   type ProductItem,
 } from '../../../../../store/slices/productsSlice';
 import { useTranslation } from '@/hooks/useTranslation';
+import { colorToCss } from '@/utils/colors';
 import { formatMoney } from '@/utils/format';
 
 export interface ProductsTableProps {
   items: ProductItem[];
   loading?: boolean;
   viewMode: 'table' | 'grid';
+  onEdit: (item: ProductItem) => void;
 }
+
+/** Keeps clicks on controls from opening the product they belong to. */
+const stopPropagation = (e: React.MouseEvent) => e.stopPropagation();
 
 function StatusBadge({
   status,
@@ -41,40 +45,7 @@ function StatusBadge({
 }
 
 function ColorSwatch({ color, title }: { color: string; title?: string }) {
-  const colorMap: Record<string, string> = {
-    black: '#1a1a1a',
-    white: '#f5f5f5',
-    red: '#dc2626',
-    blue: '#2563eb',
-    green: '#16a34a',
-    yellow: '#eab308',
-    orange: '#ea580c',
-    purple: '#9333ea',
-    pink: '#ec4899',
-    brown: '#92400e',
-    grey: '#6b7280',
-    gray: '#6b7280',
-    navy: '#1e3a5f',
-    beige: '#d4c5a9',
-    cream: '#fffdd0',
-    charcoal: '#36454f',
-    camel: '#c19a6b',
-    khaki: '#c3b091',
-    olive: '#556b2f',
-    teal: '#008080',
-    burgundy: '#800020',
-    coral: '#ff7f50',
-    gold: '#d4af37',
-    silver: '#c0c0c0',
-    maroon: '#800000',
-    cyan: '#00bcd4',
-    mint: '#98ff98',
-    lavender: '#b57edc',
-    tan: '#d2b48c',
-    ivory: '#fffff0',
-  };
-
-  const bg = colorMap[color.toLowerCase()] || color;
+  const bg = colorToCss(color);
   const isLight = ['white', 'cream', 'beige', 'ivory', 'yellow', 'mint'].includes(color.toLowerCase());
 
   return (
@@ -371,13 +342,16 @@ function ProductCard({
   };
 
   return (
-    <div className="group flex flex-col rounded-lg border border-[var(--border)] bg-[var(--surface)] overflow-hidden shadow-xs hover:shadow-md transition-all duration-200">
+    <div
+      onClick={() => onEdit(item)}
+      className="group flex flex-col cursor-pointer rounded-lg border border-[var(--border)] bg-[var(--surface)] overflow-hidden shadow-xs hover:shadow-md transition-all duration-200"
+    >
       <div className="relative w-full aspect-[4/3] bg-[var(--surface-sunken)] overflow-hidden">
         <ProductImage images={item.images} name={item.name} />
         <div className="absolute top-2.5 left-2.5 z-10">
           <StatusBadge status={item.status} labels={statusLabels} />
         </div>
-        <div className="absolute top-2.5 right-2.5 z-10 flex items-center bg-white/90 rounded-lg p-0.5 shadow-xs opacity-90 group-hover:opacity-100 transition-opacity">
+        <div onClick={stopPropagation} className="absolute top-2.5 right-2.5 z-10 flex items-center bg-white/90 rounded-lg p-0.5 shadow-xs opacity-90 group-hover:opacity-100 transition-opacity">
           <EditButton onClick={() => onEdit(item)} label={t.actionEdit} />
           <DeleteButton variantId={item.variantId} productName={item.name} labels={actionLabels} />
         </div>
@@ -405,7 +379,7 @@ function ProductCard({
           </span>
         </div>
 
-        <div className="flex items-center justify-between pt-2.5 border-t border-[var(--border)]">
+        <div onClick={stopPropagation} className="flex items-center justify-between pt-2.5 border-t cursor-default border-[var(--border)]">
           <div className="flex flex-col">
             <span className="text-[11px] text-[var(--text-tertiary)] uppercase tracking-wide font-semibold mb-1">
               {t.thStock}
@@ -431,10 +405,8 @@ function ProductCard({
   );
 }
 
-export default function ProductsTable({ items, loading, viewMode }: ProductsTableProps) {
+export default function ProductsTable({ items, loading, viewMode, onEdit }: ProductsTableProps) {
   const { t, translateCategory, translateColor } = useTranslation();
-  const [editing, setEditing] = useState<ProductItem | null>(null);
-  const editModal = <EditProductModal item={editing} onClose={() => setEditing(null)} />;
 
   const statusLabels = {
     active: t.statusActive,
@@ -506,9 +478,8 @@ export default function ProductsTable({ items, loading, viewMode }: ProductsTabl
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {items.map((item) => (
-          <ProductCard key={item.variantId} item={item} onEdit={setEditing} />
+          <ProductCard key={item.variantId} item={item} onEdit={onEdit} />
         ))}
-        {editModal}
       </div>
     );
   }
@@ -535,8 +506,8 @@ export default function ProductsTable({ items, loading, viewMode }: ProductsTabl
           </thead>
           <tbody className="divide-y divide-[var(--border)] text-[13.5px]">
             {items.map((item) => (
-              <tr key={item.variantId} className="transition-colors hover:bg-[var(--surface-soft)]">
-                <td className="py-3.5 pl-4">
+              <tr key={item.variantId} onClick={() => onEdit(item)} className="cursor-pointer transition-colors hover:bg-[var(--surface-soft)]">
+                <td onClick={stopPropagation} className="py-3.5 pl-4">
                   <input type="checkbox" className="rounded border-[var(--border-strong)] accent-[var(--accent)]" />
                 </td>
 
@@ -562,11 +533,11 @@ export default function ProductsTable({ items, loading, viewMode }: ProductsTabl
 
                 <td className="py-3.5 text-[var(--text-secondary)]">{item.size}</td>
 
-                <td className="py-3.5 font-semibold text-[var(--text)]">
+                <td onClick={stopPropagation} className="py-3.5 font-semibold text-[var(--text)]">
                   <StockControl item={item} titles={stockTitles} />
                 </td>
 
-                <td className="py-3.5 font-semibold text-[var(--text)]">
+                <td onClick={stopPropagation} className="py-3.5 font-semibold text-[var(--text)]">
                   <PriceControl item={item} title={t.clickToEditPrice} />
                 </td>
 
@@ -574,9 +545,9 @@ export default function ProductsTable({ items, loading, viewMode }: ProductsTabl
                   <StatusBadge status={item.status} labels={statusLabels} />
                 </td>
 
-                <td className="py-3.5 pr-4 text-right">
+                <td onClick={stopPropagation} className="py-3.5 pr-4 text-right">
                   <div className="flex items-center justify-end gap-1">
-                    <EditButton onClick={() => setEditing(item)} label={t.actionEdit} />
+                    <EditButton onClick={() => onEdit(item)} label={t.actionEdit} />
                     <DeleteButton variantId={item.variantId} productName={item.name} labels={actionLabels} />
                   </div>
                 </td>
@@ -585,7 +556,6 @@ export default function ProductsTable({ items, loading, viewMode }: ProductsTabl
           </tbody>
         </table>
       </div>
-      {editModal}
     </div>
   );
 }

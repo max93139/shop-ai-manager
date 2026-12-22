@@ -8,12 +8,15 @@ export interface ProductDetailsProps {
   category: string;
   brand: string;
   price: string;
+  pricePlaceholder?: string;
+  description: string;
   brandOptions: string[];
   categories: string[];
   onNameChange: (val: string) => void;
   onCategoryChange: (val: string) => void;
   onBrandChange: (val: string) => void;
   onPriceChange: (val: string) => void;
+  onDescriptionChange: (val: string) => void;
   onAddBrandOption: (brandName: string) => void;
 }
 
@@ -22,16 +25,18 @@ export default function ProductDetails({
   category,
   brand,
   price,
+  pricePlaceholder = '0',
+  description,
   brandOptions,
   categories,
   onNameChange,
   onCategoryChange,
   onBrandChange,
   onPriceChange,
+  onDescriptionChange,
   onAddBrandOption,
 }: ProductDetailsProps) {
   const { t, translateCategory } = useTranslation();
-  const [brandQuery, setBrandQuery] = useState(brand);
   const [isBrandListOpen, setIsBrandListOpen] = useState(false);
   const brandRef = useRef<HTMLDivElement>(null);
 
@@ -47,7 +52,6 @@ export default function ProductDetails({
 
   const handleSelectBrand = (selectedBrand: string) => {
     onBrandChange(selectedBrand);
-    setBrandQuery(selectedBrand);
     setIsBrandListOpen(false);
   };
 
@@ -56,7 +60,6 @@ export default function ProductDetails({
     if (!trimmed) return;
     onAddBrandOption(trimmed);
     onBrandChange(trimmed);
-    setBrandQuery(trimmed);
     setIsBrandListOpen(false);
   };
 
@@ -97,10 +100,9 @@ export default function ProductDetails({
         <label className="text-[12.5px] font-semibold text-[var(--text-secondary)]">{t.brandLabel}</label>
         <input
           type="text"
-          value={brandQuery}
+          value={brand}
           onFocus={() => setIsBrandListOpen(true)}
           onChange={(e) => {
-            setBrandQuery(e.target.value);
             onBrandChange(e.target.value);
             setIsBrandListOpen(true);
           }}
@@ -112,7 +114,7 @@ export default function ProductDetails({
         {isBrandListOpen && (
           <div className="absolute top-[100%] left-0 right-0 z-20 mt-1 rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface)] shadow-lg overflow-hidden max-h-48 overflow-y-auto">
             {brandOptions
-              .filter((b) => b.toLowerCase().includes(brandQuery.toLowerCase()))
+              .filter((b) => b.toLowerCase().includes(brand.toLowerCase()))
               .map((b) => (
                 <div
                   key={b}
@@ -122,13 +124,13 @@ export default function ProductDetails({
                   <span>{b}</span>
                 </div>
               ))}
-            {brandQuery.trim() &&
-              !brandOptions.some((b) => b.toLowerCase() === brandQuery.trim().toLowerCase()) && (
+            {brand.trim() &&
+              !brandOptions.some((b) => b.toLowerCase() === brand.trim().toLowerCase()) && (
                 <div
-                  onClick={() => handleAddBrand(brandQuery)}
+                  onClick={() => handleAddBrand(brand)}
                   className="px-3 py-2 text-[13px] font-semibold text-[var(--accent-hover)] hover:bg-[var(--surface-soft)] cursor-pointer border-t border-[var(--border)]"
                 >
-                  + {t.addBrandOption} "{brandQuery}"
+                  + {t.addBrandOption} "{brand}"
                 </div>
               )}
           </div>
@@ -142,8 +144,24 @@ export default function ProductDetails({
           type="text"
           value={price}
           onChange={(e) => onPriceChange(e.target.value)}
-          placeholder="0"
+          placeholder={pricePlaceholder}
           className="rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[13.5px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
+        />
+      </div>
+
+      {/* Description */}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="product-description" className="text-[12.5px] font-semibold text-[var(--text-secondary)]">
+          {t.descriptionLabel}
+        </label>
+        <textarea
+          id="product-description"
+          value={description}
+          onChange={(e) => onDescriptionChange(e.target.value)}
+          placeholder={t.descriptionPlaceholder}
+          rows={5}
+          maxLength={2000}
+          className="resize-y rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[13.5px] text-[var(--text)] focus:border-[var(--accent)] focus:outline-none"
         />
       </div>
     </div>

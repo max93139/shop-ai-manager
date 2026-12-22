@@ -2,17 +2,21 @@
 
 import React from 'react';
 import { useTranslation } from '@/hooks/useTranslation';
+import type { VariantChanges } from '@/utils/productForm';
 
 export interface ProductSummaryProps {
   selectedSizes: string[];
   selectedColors: string[];
+  /** Set when an existing product is edited. */
+  changes?: VariantChanges;
 }
 
 export default function ProductSummary({
   selectedSizes,
   selectedColors,
+  changes,
 }: ProductSummaryProps) {
-  const { t, formatVariantsCreated, translateColor } = useTranslation();
+  const { t, formatVariantsCreated, formatVariantChanges, translateColor } = useTranslation();
   const variantCount = Math.max(selectedSizes.length, 1) * Math.max(selectedColors.length, 1);
 
   return (
@@ -36,7 +40,9 @@ export default function ProductSummary({
             : t.noColorsSelected}
         </div>
         <div className="mt-2 text-[12px] text-[var(--text-tertiary)] font-semibold">
-          {formatVariantsCreated(variantCount)}
+          {changes
+            ? formatVariantChanges(changes.create.length, changes.delete.length)
+            : formatVariantsCreated(variantCount)}
         </div>
       </div>
     </div>

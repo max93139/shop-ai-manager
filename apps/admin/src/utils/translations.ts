@@ -131,12 +131,23 @@ export interface TranslationDictionary {
   actionCancel: string;
   actionEdit: string;
   editProductTitle: string;
-  editProductDesc: string;
   editProductRequired: string;
   editProductFailed: string;
-  editProductPhotos: string;
-  editProductRemovePhoto: string;
-  editProductAddPhoto: string;
+  descriptionLabel: string;
+  descriptionPlaceholder: string;
+  mixedPricesHint: string;
+  priceInvalid: string;
+  newVariantsNeedPrice: string;
+  selectSizeAndColor: string;
+  stockConflict: string;
+  reloadProductBtn: string;
+  productLoading: string;
+  productNotFound: string;
+  productLoadFailed: string;
+  resetSizesTitle: string;
+  resetSizesText: string;
+  deleteVariantsTitle: string;
+  continueBtn: string;
   deleteTooltip: string;
   decreaseStock: string;
   increaseStock: string;
@@ -474,6 +485,11 @@ export const formatVariantsCreated = (count: number, lang: Language): string => 
   return `${count} варіантів буде створено`;
 };
 
+export const formatVariantChanges = (added: number, removed: number, lang: Language): string =>
+  lang === 'en'
+    ? `Variants to add: ${added}, to delete: ${removed}`
+    : `Варіантів додасться: ${added}, видалиться: ${removed}`;
+
 const categoryMapUk: Record<string, string> = {
   outerwear: 'Верхній одяг',
   knitwear: 'Трикотаж',
@@ -718,12 +734,23 @@ export const translations: Record<Language, TranslationDictionary> = {
     actionCancel: 'Скасувати',
     actionEdit: 'Редагувати',
     editProductTitle: 'Редагування товару',
-    editProductDesc: 'Зміни застосуються до всіх розмірів і кольорів цього товару.',
     editProductRequired: 'Вкажіть назву і категорію',
     editProductFailed: 'Не вдалося зберегти товар',
-    editProductPhotos: 'Фото',
-    editProductRemovePhoto: 'Прибрати фото',
-    editProductAddPhoto: 'Додати фото',
+    descriptionLabel: 'Опис',
+    descriptionPlaceholder: 'Матеріал, посадка, догляд…',
+    mixedPricesHint: 'Різні ціни',
+    priceInvalid: 'Вкажіть ціну більшу за 0, не більше двох знаків після коми',
+    newVariantsNeedPrice: 'У варіантів різні ціни. Щоб додати нові варіанти, вкажіть ціну: вона стане спільною для всіх.',
+    selectSizeAndColor: 'Оберіть хоча б один розмір і один колір',
+    stockConflict: 'Залишок змінився або варіант видалили, поки панель була відкрита. Нічого не збережено. Завантажте актуальні дані та повторіть зміни.',
+    reloadProductBtn: 'Завантажити актуальні дані',
+    productLoading: 'Завантаження товару…',
+    productNotFound: 'Товар не знайдено. Можливо, його видалили.',
+    productLoadFailed: 'Не вдалося завантажити товар',
+    resetSizesTitle: 'Скинути розміри?',
+    resetSizesText: 'Вибрані розміри буде знято. Варіанти, розміри яких ви не оберете знову, видаляться після збереження.',
+    deleteVariantsTitle: 'Видалити варіанти?',
+    continueBtn: 'Продовжити',
     deleteTooltip: 'Видалити',
     decreaseStock: 'Зменшити залишок',
     increaseStock: 'Збільшити залишок',
@@ -1138,12 +1165,23 @@ export const translations: Record<Language, TranslationDictionary> = {
     actionCancel: 'Cancel',
     actionEdit: 'Edit',
     editProductTitle: 'Edit product',
-    editProductDesc: 'Changes apply to every size and colour of this product.',
     editProductRequired: 'Enter a name and a category',
     editProductFailed: 'Could not save the product',
-    editProductPhotos: 'Photos',
-    editProductRemovePhoto: 'Remove photo',
-    editProductAddPhoto: 'Add photo',
+    descriptionLabel: 'Description',
+    descriptionPlaceholder: 'Material, fit, care…',
+    mixedPricesHint: 'Different prices',
+    priceInvalid: 'Enter a price above 0 with at most two decimals',
+    newVariantsNeedPrice: 'Variants have different prices. To add new variants, enter a price: it will apply to all of them.',
+    selectSizeAndColor: 'Select at least one size and one color',
+    stockConflict: 'Stock changed or a variant was deleted while the panel was open. Nothing was saved. Load the current data and repeat your changes.',
+    reloadProductBtn: 'Load current data',
+    productLoading: 'Loading product…',
+    productNotFound: 'Product not found. It may have been deleted.',
+    productLoadFailed: 'Could not load the product',
+    resetSizesTitle: 'Reset sizes?',
+    resetSizesText: 'The selected sizes will be cleared. Variants whose sizes you do not select again will be deleted when you save.',
+    deleteVariantsTitle: 'Delete variants?',
+    continueBtn: 'Continue',
     deleteTooltip: 'Delete',
     decreaseStock: 'Decrease stock',
     increaseStock: 'Increase stock',

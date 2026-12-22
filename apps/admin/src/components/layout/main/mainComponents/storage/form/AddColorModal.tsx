@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { HexColorPicker } from 'react-colorful';
 import BaseModal from '../../../../../common/BaseModal';
-import type { ColorOption } from './VariantBuilder';
+import type { ColorOption } from '@/utils/productForm';
 import { useTranslation } from '@/hooks/useTranslation';
 
 export interface AddColorModalProps {

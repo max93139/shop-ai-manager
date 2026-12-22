@@ -8,6 +8,8 @@ export interface FormHeaderProps {
   name: string;
   category: string;
   brand: string;
+  isEditing?: boolean;
+  saving?: boolean;
   onBack: () => void;
   onSave?: () => void;
   onPublishTelegram?: () => void;
@@ -17,6 +19,8 @@ export default function FormHeader({
   name,
   category,
   brand,
+  isEditing,
+  saving,
   onBack,
   onSave,
   onPublishTelegram,
@@ -44,7 +48,7 @@ export default function FormHeader({
           {name.trim() || t.newProduct}
         </h1>
         <p className="font-mono text-[12.5px] sm:text-[13px] text-[var(--text-secondary)] mt-1">
-          {t.draftStatus} · {translateCategory(category)}
+          {isEditing ? t.editProductTitle : t.draftStatus} · {translateCategory(category)}
           {brand ? ` · ${brand}` : ''}
         </p>
       </div>
@@ -61,7 +65,8 @@ export default function FormHeader({
         <button
           type="button"
           onClick={onSave}
-          className="rounded-[var(--radius-sm)] bg-[var(--accent)] px-4 py-2 text-[13px] font-semibold text-white shadow-sm hover:bg-[var(--accent-hover)] transition-all"
+          disabled={saving}
+          className="disabled:opacity-50 rounded-[var(--radius-sm)] bg-[var(--accent)] px-4 py-2 text-[13px] font-semibold text-white shadow-sm hover:bg-[var(--accent-hover)] transition-all"
         >
           {t.saveChangesBtn}
         </button>

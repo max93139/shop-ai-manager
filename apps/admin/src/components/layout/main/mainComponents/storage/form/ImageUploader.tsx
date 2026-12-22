@@ -11,6 +11,9 @@ export interface ImageUploaderProps {
   onActiveIndexChange: (idx: number) => void;
 }
 
+/** The API and the bot accept no more photos per product. */
+const MAX_IMAGES = 5;
+
 export default function ImageUploader({
   imageUrls,
   activeImageIndex,
@@ -30,7 +33,7 @@ export default function ImageUploader({
       }
     });
     if (newUrls.length > 0) {
-      onImageUrlsChange((prev) => [...prev, ...newUrls]);
+      onImageUrlsChange((prev) => [...prev, ...newUrls].slice(0, MAX_IMAGES));
       if (imageUrls.length === 0) {
         onActiveIndexChange(0);
       }
@@ -81,7 +84,7 @@ export default function ImageUploader({
       <div className="grid grid-cols-1 sm:grid-cols-[64px_1fr] gap-3">
         {/* Thumbs Sidebar */}
         <div className="flex sm:flex-col gap-2 overflow-x-auto pb-1 sm:pb-0">
-          {[0, 1, 2, 3].map((slotIdx) => {
+          {Array.from({ length: MAX_IMAGES }, (_, slotIdx) => {
             const hasImg = imageUrls[slotIdx];
             const isActive = activeImageIndex === slotIdx && hasImg;
 
