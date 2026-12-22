@@ -16,6 +16,7 @@ import {
   commonPrice,
   diffVariants,
   isValidPrice,
+  needsPrice,
   normalizePrice,
   sortSizes,
   toFormState,
@@ -284,7 +285,7 @@ export default function ProductForm({ onBack, onSave, initial, onReload }: Produ
     if (!name.trim() || !category.trim()) return t.editProductRequired;
     if (changes && (selectedSizes.length === 0 || selectedColors.length === 0)) return t.selectSizeAndColor;
     if (price.trim() === original?.price) {
-      return hasMixedPrices && changes?.create.length ? t.newVariantsNeedPrice : null;
+      return initial && changes && needsPrice(initial, changes) ? t.newVariantsNeedPrice : null;
     }
     return isValidPrice(price) ? null : t.priceInvalid;
   };

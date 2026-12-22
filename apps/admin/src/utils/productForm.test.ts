@@ -3,6 +3,7 @@ import {
   diffVariants,
   isGap,
   isValidPrice,
+  needsPrice,
   sortSizes,
   toFormState,
   type ProductDetails,
@@ -65,6 +66,13 @@ describe('toFormState', () => {
   ])('detects the size mode of %j in %s', (sizes, category, productType, sizeMode, customSizes) => {
     const source = product(sizes.map((size, i): Row => [String(i), 'Black', size, 1]), { category });
     expect(toFormState(source)).toMatchObject({ productType, sizeMode, customSizes, selectedSizes: sizes });
+  });
+
+  it('does not take waist sizes for shoes because of one shared number', () => {
+    const jeans = product(['30', '32', '34', '36'].map((size, i): Row => [String(i), 'Blue', size, 1]), { category: 'Trousers' });
+    const form = toFormState(jeans);
+    expect(form).toMatchObject({ productType: 'other', sizeMode: 'custom' });
+    expect([...form.customSizes].sort()).toEqual(['30', '32', '34', '36']);
   });
 
   it('leaves the price empty when variants have different prices', () => {
@@ -179,6 +187,20 @@ describe('buildUpdate', () => {
     expect(buildUpdate(sparse, edited(sparse, { selectedSizes: ['M'] }))).toEqual({
       variants: { create: [], update: [], delete: ['3'] },
     });
+  });
+});
+
+describe('needsPrice', () => {
+  const mixed = product([['1', 'Black', 'M', 1, 100], ['2', 'Black', 'L', 1, 120]]);
+  const newSize = { size: 'S', color: 'Black', stock: 1 };
+
+  it.each([
+    ['new variants join variants with different prices', { create: [newSize], update: [], delete: [] }, true],
+    ['nothing is added', { create: [], update: [], delete: ['1'] }, false],
+    ['the variants that stay share a price', { create: [newSize], update: [], delete: ['2'] }, false],
+    ['no variant stays to take a price from', { create: [newSize], update: [], delete: ['1', '2'] }, true],
+  ])('when %s', (_, changes, expected) => {
+    expect(needsPrice(mixed, changes)).toBe(expected);
   });
 });
 

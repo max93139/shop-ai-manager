@@ -82,6 +82,13 @@ export function commonPrice({ variants }: ProductDetails): number | undefined {
   return prices.size === 1 ? variants[0].price : undefined;
 }
 
+/** Whether new variants cannot take their price from the ones that stay, so the manager has to type it. */
+export function needsPrice(product: ProductDetails, changes: VariantChanges): boolean {
+  if (changes.create.length === 0) return false;
+  const kept = product.variants.filter((v) => !changes.delete.includes(v.id));
+  return commonPrice({ ...product, variants: kept.length > 0 ? kept : product.variants }) === undefined;
+}
+
 const unique = (values: string[]) => [...new Set(values)];
 
 const PRESET_ORDER = [...SIZE_PRESETS.clothing, ...SIZE_PRESETS.shoe];
@@ -118,7 +125,10 @@ export function isGap(
 
 function detectSizeMode(sizes: string[]): string {
   if (sizes.length > 0 && sizes.every((size) => SIZE_PRESETS.onesize.includes(size))) return 'onesize';
-  return ['clothing', 'shoe'].find((mode) => sizes.some((size) => SIZE_PRESETS[mode].includes(size))) ?? 'custom';
+  if (sizes.some((size) => SIZE_PRESETS.clothing.includes(size))) return 'clothing';
+  // Waist sizes such as 30-36 share a few numbers with shoe sizes.
+  const shoeSizes = sizes.filter((size) => SIZE_PRESETS.shoe.includes(size));
+  return shoeSizes.length > 0 && shoeSizes.length * 2 >= sizes.length ? 'shoe' : 'custom';
 }
 
 function detectProductType(sizeMode: string, category: string): string {
