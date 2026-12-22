@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { prisma } from '@shop-ai/database';
-import { createApp, loginAsAdmin, resetDatabase } from './helpers';
+import { createApp, loginAsAdmin, placeOrder, resetDatabase, stockOf } from './helpers';
 
 describe('products', () => {
   let app: INestApplication;
@@ -83,5 +83,156 @@ describe('products', () => {
     await request(server).put('/settings').set(auth).send({ lowStockThreshold: 2 }).expect(200);
     row = await request(server).patch(`/products/variants/${variantId}`).set(auth).send({ stock: 3 }).expect(200);
     expect(row.body.status).toBe('active');
+  });
+
+  describe('full product editing', () => {
+    type Variant = { id: string; sku: string; size: string; color: string; price: number; stock: number };
+
+    const get = (id: string) => request(app.getHttpServer()).get(`/products/${id}`).set(auth);
+    const patch = (id: string, body: Record<string, unknown>) =>
+      request(app.getHttpServer()).patch(`/products/${id}`).set(auth).send(body);
+    const variantsOf = async (id: string): Promise<Variant[]> => (await get(id).expect(200)).body.variants;
+
+    /** Black M:5 and Black L:2 at 1000. */
+    const createCoat = async (overrides: Record<string, unknown> = {}) => {
+      const { body } = await create({
+        name: 'Парка',
+        category: 'Одяг',
+        brand: 'Nord',
+        price: 1000,
+        selectedSizes: ['M', 'L'],
+        selectedColors: ['Black'],
+        variantStocks: { 'Black:::M': 5, 'Black:::L': 2 },
+        ...overrides,
+      }).expect(201);
+      const bySize = (size: string): Variant => body.variants.find((v: Variant) => v.size === size);
+      return { id: body.id as string, m: bySize('M'), l: bySize('L') };
+    };
+
+    it('returns one product with all its variants', async () => {
+      const { id, m } = await createCoat({ description: 'Тепла парка' });
+      const { body } = await get(id).expect(200);
+      expect(body).toMatchObject({ id, name: 'Парка', category: 'Одяг', brand: 'Nord', description: 'Тепла парка', images: [] });
+      expect(body.variants).toHaveLength(2);
+      expect(body.variants).toContainEqual({ id: m.id, sku: m.sku, size: 'M', color: 'Black', price: 1000, stock: 5 });
+
+      await get('00000000-0000-0000-0000-000000000000').expect(404);
+      await request(app.getHttpServer()).get(`/products/${id}`).expect(401);
+    });
+
+    it('changes, clears and validates the description', async () => {
+      const { id } = await createCoat();
+      expect((await get(id).expect(200)).body.description).toBe('');
+      await patch(id, { description: '  Синтепух 250 г/м²  ' }).expect(200);
+      expect((await get(id)).body.description).toBe('Синтепух 250 г/м²');
+      await patch(id, { name: 'Парка 2' }).expect(200);
+      expect((await get(id)).body.description).toBe('Синтепух 250 г/м²');
+      await patch(id, { description: '' }).expect(200);
+      expect((await prisma.product.findUniqueOrThrow({ where: { id } })).description).toBeNull();
+      await patch(id, { description: 'x'.repeat(2001) }).expect(400);
+    });
+
+    it('hides the legacy brand line from the description', async () => {
+      const { id } = await createCoat({ brand: '' });
+      await prisma.product.update({ where: { id }, data: { brand: null, description: 'Brand: Gucci\nШовк' } });
+      expect((await get(id).expect(200)).body).toMatchObject({ brand: 'Gucci', description: 'Шовк' });
+      await patch(id, { brand: 'Gucci', description: 'Шовк' }).expect(200);
+      expect((await get(id)).body).toMatchObject({ brand: 'Gucci', description: 'Шовк' });
+      await patch(id, { description: 'Шовк. Brand: опис' }).expect(200);
+      expect((await get(id)).body.description).toBe('Шовк. Brand: опис');
+    });
+
+    it('adds, updates and deletes variants, keeping ids and SKUs of the ones that stay', async () => {
+      const { id, m, l } = await createCoat();
+      await patch(id, {
+        variants: {
+          create: [{ size: 'M', color: 'Olive', stock: 7 }],
+          update: [{ id: m.id, stock: 9, expectedStock: 5 }],
+          delete: [l.id],
+        },
+      }).expect(200);
+
+      const variants = await variantsOf(id);
+      expect(variants).toHaveLength(2);
+      expect(variants).toContainEqual({ id: m.id, sku: m.sku, size: 'M', color: 'Black', price: 1000, stock: 9 });
+      expect(variants.find((v) => v.color === 'Olive')).toMatchObject({ size: 'M', price: 1000, stock: 7 });
+    });
+
+    it('answers 409 and saves nothing when stock changed since the panel was opened', async () => {
+      const { id, m, l } = await createCoat();
+      await placeOrder(m.id, 1);
+      await patch(id, {
+        name: 'Не зберегти',
+        price: 1,
+        variants: {
+          create: [{ size: 'S', color: 'Black', stock: 1 }],
+          update: [{ id: m.id, stock: 10, expectedStock: 5 }],
+          delete: [l.id],
+        },
+      }).expect(409);
+
+      const { body } = await get(id).expect(200);
+      expect(body.name).toBe('Парка');
+      expect(body.variants).toHaveLength(2);
+      expect(body.variants.every((v: Variant) => v.price === 1000)).toBe(true);
+      expect(await stockOf(m.id)).toBe(4);
+    });
+
+    it('answers 409 when a variant was deleted since the panel was opened', async () => {
+      const { id, m } = await createCoat();
+      await prisma.productVariant.delete({ where: { id: m.id } });
+      await patch(id, { variants: { update: [{ id: m.id, stock: 9, expectedStock: 5 }] } }).expect(409);
+    });
+
+    it('applies a new price to every variant and otherwise leaves differing prices alone', async () => {
+      const { id, m, l } = await createCoat();
+      await prisma.productVariant.update({ where: { id: l.id }, data: { price: 1200 } });
+
+      await patch(id, { name: 'Парка', variants: { update: [{ id: m.id, stock: 6, expectedStock: 5 }] } }).expect(200);
+      expect((await variantsOf(id)).map((v) => v.price).sort()).toEqual([1000, 1200]);
+      await patch(id, { variants: { create: [{ size: 'S', color: 'Black', stock: 1 }] } }).expect(400);
+
+      await patch(id, { price: '1500', variants: { create: [{ size: 'S', color: 'Black', stock: 1 }] } }).expect(200);
+      expect((await variantsOf(id)).map((v) => v.price)).toEqual([1500, 1500, 1500]);
+    });
+
+    it('rejects invalid variant changes without saving any part of them', async () => {
+      const { id, m, l } = await createCoat();
+      const other = await createCoat();
+      const rejected = [
+        { variants: { create: [{ size: 'm', color: 'black', stock: 1 }] } },
+        { variants: { create: [{ size: 'S', color: 'Red', stock: 1 }, { size: 'S', color: 'Red', stock: 2 }] } },
+        { variants: { create: [{ size: 'S', color: 'Red', stock: -1 }] } },
+        { variants: { create: [{ size: ' ', color: 'Red', stock: 1 }] } },
+        { variants: { update: [{ id: m.id, stock: 8 }] } },
+        { variants: { update: [{ id: other.m.id, stock: 8, expectedStock: 5 }] } },
+        { variants: { delete: [other.m.id] } },
+        { variants: { delete: [m.id, l.id] } },
+        { variants: { delete: [m.id], update: [{ id: m.id, stock: 8, expectedStock: 5 }] } },
+        { price: 0 },
+      ];
+      for (const body of rejected) {
+        const res = await patch(id, { name: 'Не зберегти', ...body });
+        expect({ body, status: res.status }).toEqual({ body, status: 400 });
+      }
+      expect((await get(id)).body.name).toBe('Парка');
+      expect((await variantsOf(id)).map((v) => `${v.size}:${v.stock}`).sort()).toEqual(['L:2', 'M:5']);
+      expect(await stockOf(other.m.id)).toBe(5);
+    });
+
+    it('lets a deleted size be replaced in the same request', async () => {
+      const { id, m, l } = await createCoat();
+      await patch(id, { variants: { delete: [m.id, l.id], create: [{ size: 'M', color: 'Black', stock: 3 }] } }).expect(200);
+      expect((await variantsOf(id)).map((v) => `${v.size}:${v.stock}:${v.price}`)).toEqual(['M:3:1000']);
+    });
+
+    it('keeps old orders readable after their variant is deleted', async () => {
+      const { id, m } = await createCoat();
+      const order = await placeOrder(m.id, 1);
+      await patch(id, { variants: { delete: [m.id] } }).expect(200);
+      const item = await prisma.orderItem.findFirstOrThrow({ where: { orderId: order.id } });
+      expect(item).toMatchObject({ variantId: null, productName: 'Парка', sku: m.sku, size: 'M', color: 'Black' });
+      expect(Number(item.price)).toBe(1000);
+    });
   });
 });

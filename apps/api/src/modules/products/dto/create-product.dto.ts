@@ -29,6 +29,11 @@ export class CreateProductDto {
   @MaxLength(100)
   brand?: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
+
   /** The admin form sends the price as a string; it is converted before validation. */
   @Type(() => Number)
   @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 }, { message: 'Price must be a number' })

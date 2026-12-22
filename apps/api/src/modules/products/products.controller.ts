@@ -27,6 +27,12 @@ export class ProductsController {
     return this.productsService.getProducts(query);
   }
 
+  @Get(':id')
+  @UseGuards(JwtAuthGuard)
+  async getProduct(@Param('id') id: string) {
+    return this.productsService.getProduct(id);
+  }
+
   @Post()
   @UseGuards(JwtAuthGuard)
   async createProduct(@Body() dto: CreateProductDto) {
