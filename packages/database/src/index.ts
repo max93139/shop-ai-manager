@@ -17,10 +17,10 @@ export function getStoreSettings() {
 
 /**
  * Brand of a product. Older rows kept it in `description` as "Brand: X" before the column existed,
- * so that form is still read until the backfill has run everywhere.
+ * so that form is still read until the backfill has run everywhere. An empty string means "no brand".
  */
 export function brandOf(product: { brand?: string | null; description?: string | null }): string {
-  if (product.brand) return product.brand;
+  if (product.brand != null) return product.brand;
   const legacy = product.description?.match(/Brand:\s*(.+)/i);
   return legacy ? legacy[1].trim() : '';
 }

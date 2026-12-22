@@ -1,9 +1,9 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'crypto';
-import { brandOf, getStoreSettings, prisma } from '@shop-ai/database';
+import { brandOf, getStoreSettings, prisma, type Prisma } from '@shop-ai/database';
 import type { CreateProductDto } from './dto/create-product.dto';
 import type { UpdateVariantDto } from './dto/update-variant.dto';
-import type { UpdateProductDto } from './dto/update-product.dto';
+import type { UpdateProductDto, VariantChangesDto } from './dto/update-product.dto';
 
 /** Reads a stock value from a client map, rejecting anything that is not a whole number >= 0. */
 function parseStock(value: unknown, key: string): number {
@@ -21,6 +21,22 @@ function uniqueSlug(name: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)+/g, '');
   return `${base || 'item'}-${randomBytes(4).toString('hex')}`;
+}
+
+function generateSku(size: string, color: string): string {
+  const random = Math.floor(10000 + Math.random() * 90000);
+  const cleanSize = size.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'STD';
+  const cleanColor = color.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'STD';
+  return `SKU-${cleanSize}-${cleanColor}-${random}`;
+}
+
+const variantKey = ({ size, color }: { size: string; color: string }) =>
+  `${color.trim().toLowerCase()}:::${size.trim().toLowerCase()}`;
+
+/** Description without the legacy "Brand: X" text, which `brandOf` returns as the brand while the column is null. */
+function descriptionOf(product: { brand: string | null; description: string | null }): string {
+  const description = product.description ?? '';
+  return (product.brand === null ? description.replace(/Brand:.*/i, '') : description).trim();
 }
 
 export interface ProductsQueryDto {
@@ -212,6 +228,32 @@ export class ProductsService {
     };
   }
 
+  async getProduct(productId: string) {
+    const product = await prisma.product.findUnique({
+      where: { id: productId },
+      include: { category: true, variants: { orderBy: { createdAt: 'asc' } } },
+    });
+    if (!product) {
+      throw new NotFoundException('Product not found');
+    }
+    return {
+      id: product.id,
+      name: product.name,
+      category: product.category.name,
+      brand: brandOf(product),
+      description: descriptionOf(product),
+      images: product.images,
+      variants: product.variants.map(({ id, sku, size, color, price, stock }) => ({
+        id,
+        sku,
+        size,
+        color,
+        price: Number(price),
+        stock,
+      })),
+    };
+  }
+
   async createProduct(dto: CreateProductDto) {
     const name = dto.name?.trim();
     if (!name) {
@@ -267,19 +309,17 @@ export class ProductsService {
           name,
           slug,
           categoryId,
-          brand: dto.brand?.trim() || null,
+          brand: dto.brand?.trim() ?? '',
+          description: dto.description?.trim() || null,
           images: dto.images || [],
         },
       });
 
       await tx.productVariant.createMany({
         data: matrix.map(({ size, color, stock }) => {
-          const skuRandom = Math.floor(10000 + Math.random() * 90000);
-          const cleanSize = size.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'STD';
-          const cleanColor = color.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'STD';
           return {
             productId: created.id,
-            sku: `SKU-${cleanSize}-${cleanColor}-${skuRandom}`,
+            sku: generateSku(size, color),
             size,
             color,
             price: rawPrice,
@@ -301,47 +341,149 @@ export class ProductsService {
   }
 
   /** Matches by name, ignoring case; slugs are only an identifier, since Cyrillic names produce an empty Latin slug. */
-  private async findOrCreateCategory(categoryName: string): Promise<string> {
-    const existing = await prisma.category.findFirst({
+  private async findOrCreateCategory(
+    categoryName: string,
+    db: Prisma.TransactionClient = prisma,
+  ): Promise<string> {
+    const existing = await db.category.findFirst({
       where: { name: { equals: categoryName, mode: 'insensitive' } },
     });
     if (existing) return existing.id;
 
-    const created = await prisma.category.create({
+    const created = await db.category.create({
       data: { name: categoryName, slug: uniqueSlug(categoryName), description: `${categoryName} products` },
     });
     return created.id;
   }
 
-  /** Edits product-level fields shared by all variants; stock and price stay per variant. */
+  /** Saves product fields, the shared price and variant changes together, or nothing at all. */
   async updateProduct(productId: string, dto: UpdateProductDto) {
-    const product = await prisma.product.findUnique({ where: { id: productId } });
-    if (!product) {
-      throw new NotFoundException('Product not found');
+    return prisma.$transaction(async (tx) => {
+      // Locked before reading: concurrent edits of one product run one after another, each seeing what the last one saved.
+      // NO KEY UPDATE is the lock an UPDATE takes, so inserts that only reference the product are not blocked.
+      await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} FOR NO KEY UPDATE`;
+      const product = await tx.product.findUnique({ where: { id: productId } });
+      if (!product) {
+        throw new NotFoundException('Product not found');
+      }
+
+      const categoryId =
+        dto.category !== undefined ? await this.findOrCreateCategory(dto.category.trim(), tx) : undefined;
+
+      // While the column is null the brand may live in a legacy "Brand: X" description. Editing either field moves
+      // it into the column, so neither value is lost. Otherwise only the fields that were sent are written.
+      const editsBrand = dto.brand !== undefined;
+      const editsDescription = dto.description !== undefined;
+      const writesBrand = editsBrand || (editsDescription && product.brand === null);
+      const writesDescription =
+        editsDescription || (editsBrand && product.brand === null && /Brand:/i.test(product.description ?? ''));
+      const brand = (dto.brand ?? brandOf(product)).trim();
+      const description = (dto.description ?? descriptionOf(product)).trim() || null;
+
+      const updated = await tx.product.update({
+        where: { id: productId },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(categoryId ? { categoryId } : {}),
+          ...(writesBrand ? { brand } : {}),
+          ...(writesDescription ? { description } : {}),
+          ...(dto.images !== undefined ? { images: dto.images } : {}),
+          updatedAt: new Date(),
+        },
+        include: { category: true },
+      });
+
+      if (dto.variants) {
+        await this.applyVariantChanges(tx, productId, dto.variants, dto.price);
+      }
+      if (dto.price !== undefined) {
+        await tx.productVariant.updateMany({ where: { productId }, data: { price: dto.price } });
+      }
+
+      return {
+        productId: updated.id,
+        name: updated.name,
+        category: updated.category.name,
+        brand: brandOf(updated),
+        description: descriptionOf(updated),
+        images: updated.images,
+      };
+    });
+  }
+
+  private async applyVariantChanges(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    changes: VariantChangesDto,
+    price: number | undefined,
+  ) {
+    const { create = [], update = [], delete: deleted = [] } = changes;
+    const current = await tx.productVariant.findMany({ where: { productId } });
+
+    const touchedIds = [...update.map((v) => v.id), ...deleted];
+    if (new Set(touchedIds).size !== touchedIds.length) {
+      throw new BadRequestException('A variant can be changed only once per request');
+    }
+    const currentIds = new Set(current.map((v) => v.id));
+    const unknownIds = touchedIds.filter((id) => !currentIds.has(id));
+    if (unknownIds.length > 0) {
+      if (await tx.productVariant.count({ where: { id: { in: unknownIds } } })) {
+        throw new BadRequestException('Variant belongs to another product');
+      }
+      throw new ConflictException('A variant was deleted since the product was opened');
     }
 
-    const categoryId = dto.category !== undefined ? await this.findOrCreateCategory(dto.category.trim()) : undefined;
+    const kept = current.filter((v) => !deleted.includes(v.id));
+    if (kept.length + create.length === 0) {
+      throw new BadRequestException('A product needs at least one variant');
+    }
+    // "black" next to an existing "Black" would show up in the bot as a second color.
+    const spelling = new Map(current.flatMap((v) => [v.size, v.color]).map((value) => [value.toLowerCase(), value]));
+    const added = create.map(({ size, color, stock }) => ({
+      size: spelling.get(size.toLowerCase()) ?? size,
+      color: spelling.get(color.toLowerCase()) ?? color,
+      stock,
+    }));
+    const combinations = new Set(kept.map(variantKey));
+    for (const variant of added) {
+      const key = variantKey(variant);
+      if (combinations.has(key)) {
+        throw new BadRequestException(`Variant ${variant.color} / ${variant.size} already exists`);
+      }
+      combinations.add(key);
+    }
 
-    const updated = await prisma.product.update({
-      where: { id: productId },
-      data: {
-        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-        ...(categoryId ? { categoryId } : {}),
-        ...(dto.brand !== undefined ? { brand: dto.brand.trim() || null } : {}),
-        // Clearing the legacy "Brand: X" text keeps it from shadowing an edited brand.
-        ...(dto.brand !== undefined && /Brand:/i.test(product.description ?? '') ? { description: null } : {}),
-        ...(dto.images !== undefined ? { images: dto.images } : {}),
-      },
-      include: { category: true },
-    });
+    for (const { id, stock, expectedStock } of update) {
+      const { count } = await tx.productVariant.updateMany({
+        where: { id, productId, stock: expectedStock },
+        data: { stock },
+      });
+      if (count === 0) {
+        throw new ConflictException('Stock changed since the product was opened');
+      }
+    }
 
-    return {
-      productId: updated.id,
-      name: updated.name,
-      category: updated.category.name,
-      brand: brandOf(updated),
-      images: updated.images,
-    };
+    if (deleted.length > 0) {
+      await tx.productVariant.deleteMany({ where: { id: { in: deleted }, productId } });
+    }
+
+    if (added.length > 0) {
+      const currentPrices = new Set((kept.length > 0 ? kept : current).map((v) => Number(v.price)));
+      if (price === undefined && currentPrices.size !== 1) {
+        throw new BadRequestException('Set a price: existing variants have different prices');
+      }
+      const newPrice = price ?? [...currentPrices][0];
+      await tx.productVariant.createMany({
+        data: added.map(({ size, color, stock }) => ({
+          productId,
+          sku: generateSku(size, color),
+          size,
+          color,
+          stock,
+          price: newPrice,
+        })),
+      });
+    }
   }
 
   async updateVariant(variantId: string, dto: UpdateVariantDto) {
