@@ -237,8 +237,11 @@ export class ProductsService {
 
     for (const size of sizes) {
       // Once a size has per-color stocks, its size-only value is their total, not a default for blank colors.
+      // Sizes may contain "_" (e.g. "X_L"), so the "color_size" form is only recognised for selected colors.
       const perColor =
-        colors.length > 1 && Object.keys(stocks).some((key) => key.endsWith(`:::${size}`) || key.endsWith(`_${size}`));
+        colors.length > 1 &&
+        (Object.keys(stocks).some((key) => key.includes(':::') && key.slice(key.indexOf(':::') + 3) === size) ||
+          colors.some((color) => `${color}_${size}` in stocks));
 
       for (const color of colors) {
         // Determine stock priority: color+size -> size -> colorStocks (color) -> fallbackStock

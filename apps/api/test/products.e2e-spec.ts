@@ -88,6 +88,46 @@ describe('products', () => {
       variantStocks: { 'Black:::M': 5, M: 5 },
     }).expect(201);
     expect(stocksOf(oneColor.body.variants)).toEqual(['Olive/M:5']);
+
+    const totalOnly = await create({
+      ...base,
+      name: 'Теніска',
+      selectedColors: ['Black', 'Olive'],
+      inStock: 6,
+    }).expect(201);
+    expect(stocksOf(totalOnly.body.variants)).toEqual(['Black/M:6', 'Olive/M:6']);
+  });
+
+  it('does not take a plain size key for a per-color key of another size', async () => {
+    const res = await create({
+      name: 'Штани',
+      category: 'Одяг',
+      price: 1000,
+      selectedSizes: ['L', 'X_L'],
+      selectedColors: ['Black', 'Olive'],
+      variantStocks: { L: 4, X_L: 2 },
+    }).expect(201);
+    expect(stocksOf(res.body.variants)).toEqual(['Black/L:4', 'Black/X_L:2', 'Olive/L:4', 'Olive/X_L:2']);
+
+    const perColorKey = await create({
+      name: 'Шорти',
+      category: 'Одяг',
+      price: 1000,
+      selectedSizes: ['L'],
+      selectedColors: ['Black', 'Olive'],
+      variantStocks: { L: 4, 'Black:::X_L': 2 },
+    }).expect(201);
+    expect(stocksOf(perColorKey.body.variants)).toEqual(['Black/L:4', 'Olive/L:4']);
+
+    const unselectedColor = await create({
+      name: 'Жилет',
+      category: 'Одяг',
+      price: 1000,
+      selectedSizes: ['M'],
+      selectedColors: ['Black', 'Olive'],
+      variantStocks: { 'Red:::M': 5, M: 5 },
+    }).expect(201);
+    expect(stocksOf(unselectedColor.body.variants)).toEqual(['Black/M:0', 'Olive/M:0']);
   });
 
   it('rejects invalid input without leaving a product behind', async () => {
