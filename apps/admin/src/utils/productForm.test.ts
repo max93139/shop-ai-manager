@@ -1,0 +1,155 @@
+import {
+  buildUpdate,
+  diffVariants,
+  isValidPrice,
+  toFormState,
+  type ProductDetails,
+  type ProductFormState,
+} from './productForm';
+
+type Row = [id: string, color: string, size: string, stock: number, price?: number];
+
+const product = (rows: Row[], fields: Partial<ProductDetails> = {}): ProductDetails => ({
+  id: 'p1',
+  name: 'Coat',
+  category: 'Outerwear',
+  brand: 'Zara',
+  description: 'Warm',
+  images: ['a.jpg'],
+  variants: rows.map(([id, color, size, stock, price = 100]) => ({ id, sku: `SKU-${id}`, color, size, stock, price })),
+  ...fields,
+});
+
+/** Black has only M, Camel has M and XL. */
+const sparse = product([
+  ['1', 'Black', 'M', 3],
+  ['2', 'Camel', 'M', 4],
+  ['3', 'Camel', 'XL', 0],
+]);
+
+const edited = (source: ProductDetails, changes: Partial<ProductFormState>): ProductFormState => ({
+  ...toFormState(source),
+  ...changes,
+});
+
+const withStocks = (source: ProductDetails, stocks: Record<string, number>, changes: Partial<ProductFormState> = {}) =>
+  edited(source, { ...changes, sizeStocks: { ...toFormState(source).sizeStocks, ...stocks } });
+
+describe('toFormState', () => {
+  it('fills the form from a product', () => {
+    expect(toFormState(sparse)).toMatchObject({
+      name: 'Coat',
+      category: 'Outerwear',
+      brand: 'Zara',
+      description: 'Warm',
+      price: '100',
+      imageUrls: ['a.jpg'],
+      productType: 'apparel',
+      sizeMode: 'clothing',
+      selectedSizes: ['M', 'XL'],
+      customSizes: [],
+      colors: [{ name: 'Black', hex: '#1a1a1a' }, { name: 'Camel', hex: '#c19a6b' }],
+      selectedColors: ['Black', 'Camel'],
+      sizeStocks: { 'Black:::M': 3, 'Camel:::M': 4, 'Camel:::XL': 0 },
+    });
+  });
+
+  it.each([
+    [['42', '43'], 'Footwear', 'footwear', 'shoe', []],
+    [['M', '3XL'], 'Shirts', 'apparel', 'clothing', ['3XL']],
+    [['One size'], 'Headwear', 'headwear', 'onesize', []],
+    [['One size'], 'Bags', 'accessory', 'onesize', []],
+    [['56 cm'], 'Other', 'other', 'custom', ['56 cm']],
+  ])('detects the size mode of %j in %s', (sizes, category, productType, sizeMode, customSizes) => {
+    const source = product(sizes.map((size, i): Row => [String(i), 'Black', size, 1]), { category });
+    expect(toFormState(source)).toMatchObject({ productType, sizeMode, customSizes, selectedSizes: sizes });
+  });
+
+  it('leaves the price empty when variants have different prices', () => {
+    expect(toFormState(product([['1', 'Black', 'M', 1, 100], ['2', 'Black', 'L', 1, 120]])).price).toBe('');
+  });
+});
+
+describe('diffVariants', () => {
+  it('reports only the typed stock of a sparse matrix', () => {
+    expect(diffVariants(sparse, withStocks(sparse, { 'Black:::M': 5 }))).toEqual({
+      create: [],
+      update: [{ id: '1', stock: 5, expectedStock: 3 }],
+      delete: [],
+    });
+  });
+
+  it('creates a missing combination once stock is typed for it, even 0', () => {
+    expect(diffVariants(sparse, withStocks(sparse, { 'Black:::XL': 0 })).create).toEqual([
+      { size: 'XL', color: 'Black', stock: 0 },
+    ]);
+  });
+
+  it('always creates combinations with a new size or a new color', () => {
+    const form = withStocks(
+      sparse,
+      { 'Black:::L': 7 },
+      { selectedSizes: ['M', 'XL', 'L'], selectedColors: ['Black', 'Camel', 'Navy'] },
+    );
+    expect(diffVariants(sparse, form)).toEqual({
+      create: [
+        { size: 'L', color: 'Black', stock: 7 },
+        { size: 'L', color: 'Camel', stock: 0 },
+        { size: 'M', color: 'Navy', stock: 0 },
+        { size: 'XL', color: 'Navy', stock: 0 },
+        { size: 'L', color: 'Navy', stock: 0 },
+      ],
+      update: [],
+      delete: [],
+    });
+  });
+
+  it('deletes variants of a deselected size or color without updating them', () => {
+    const form = withStocks(sparse, { 'Camel:::M': 9 }, { selectedColors: ['Black'] });
+    expect(diffVariants(sparse, form)).toEqual({ create: [], update: [], delete: ['2', '3'] });
+  });
+
+  it('treats a cleared stock of an existing variant as 0', () => {
+    expect(diffVariants(sparse, edited(sparse, { sizeStocks: { 'Camel:::M': 4, 'Camel:::XL': 0 } })).update).toEqual([
+      { id: '1', stock: 0, expectedStock: 3 },
+    ]);
+  });
+
+  it('does not touch duplicates of one combination until its stock is edited', () => {
+    const twins = product([['1', 'Black', 'M', 3], ['2', 'Black', 'M', 8]]);
+    expect(diffVariants(twins, toFormState(twins)).update).toEqual([]);
+    expect(diffVariants(twins, withStocks(twins, { 'Black:::M': 9 })).update).toEqual([
+      { id: '2', stock: 9, expectedStock: 8 },
+    ]);
+  });
+});
+
+describe('buildUpdate', () => {
+  it('sends nothing for an untouched product, and only the fields that changed otherwise', () => {
+    expect(buildUpdate(sparse, toFormState(sparse))).toEqual({});
+    expect(buildUpdate(sparse, edited(sparse, { description: ' ', imageUrls: ['a.jpg', 'blob:b'] }))).toEqual({
+      description: '',
+      images: ['a.jpg', 'blob:b'],
+    });
+  });
+
+  it('sends a price only when it was typed', () => {
+    const mixed = product([['1', 'Black', 'M', 1, 100], ['2', 'Black', 'L', 1, 120]]);
+    expect(buildUpdate(mixed, edited(mixed, { name: 'New' }))).toEqual({ name: 'New' });
+    expect(buildUpdate(mixed, edited(mixed, { price: '100' }))).toEqual({ price: 100 });
+    expect(buildUpdate(sparse, edited(sparse, { price: '99,50' }))).toEqual({ price: 99.5 });
+  });
+
+  it('includes variant changes', () => {
+    expect(buildUpdate(sparse, edited(sparse, { selectedSizes: ['M'] }))).toEqual({
+      variants: { create: [], update: [], delete: ['3'] },
+    });
+  });
+});
+
+describe('isValidPrice', () => {
+  it.each([['100', true], [' 99,5 ', true], ['99.99', true], ['', false], ['0', false], ['-5', false], ['1.999', false], ['12 грн', false]])(
+    '%j is %s',
+    (price, valid) => expect(isValidPrice(price)).toBe(valid),
+  );
+});

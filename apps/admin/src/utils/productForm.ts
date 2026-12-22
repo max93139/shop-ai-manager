@@ -1,0 +1,165 @@
+import { colorToCss } from './colors';
+
+export interface ProductVariant {
+  id: string;
+  sku: string;
+  size: string;
+  color: string;
+  price: number;
+  stock: number;
+}
+
+/** Response of `GET /products/:id`. */
+export interface ProductDetails {
+  id: string;
+  name: string;
+  category: string;
+  brand: string;
+  description: string;
+  images: string[];
+  variants: ProductVariant[];
+}
+
+export interface ColorOption {
+  name: string;
+  hex: string;
+}
+
+export interface ProductFormState {
+  name: string;
+  category: string;
+  brand: string;
+  description: string;
+  price: string;
+  imageUrls: string[];
+  productType: string;
+  sizeMode: string;
+  selectedSizes: string[];
+  customSizes: string[];
+  colors: ColorOption[];
+  selectedColors: string[];
+  /** Keys are `color:::size`; a missing key means that nothing was typed for the combination. */
+  sizeStocks: Record<string, number>;
+}
+
+export interface VariantChanges {
+  create: Array<{ size: string; color: string; stock: number }>;
+  update: Array<{ id: string; stock: number; expectedStock: number }>;
+  delete: string[];
+}
+
+/** Body of `PATCH /products/:id`: only what the manager changed. */
+export interface ProductUpdate {
+  name?: string;
+  category?: string;
+  brand?: string;
+  description?: string;
+  images?: string[];
+  price?: number;
+  variants?: VariantChanges;
+}
+
+export const SIZE_PRESETS: Record<string, string[]> = {
+  clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL'],
+  shoe: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'],
+  onesize: ['One size'],
+  custom: [],
+};
+
+export const stockKey = (color: string, size: string) => `${color}:::${size}`;
+
+/** Managers type both "99,50" and "99.50"; the API accepts only a dot. */
+export const normalizePrice = (price: string) => price.trim().replace(',', '.');
+
+export function isValidPrice(price: string): boolean {
+  const normalized = normalizePrice(price);
+  return /^\d+(\.\d{1,2})?$/.test(normalized) && Number(normalized) > 0;
+}
+
+/** Price shared by all variants, or undefined when they differ. */
+export function commonPrice({ variants }: ProductDetails): number | undefined {
+  const prices = new Set(variants.map((v) => v.price));
+  return prices.size === 1 ? variants[0].price : undefined;
+}
+
+const unique = (values: string[]) => [...new Set(values)];
+
+function detectSizeMode(sizes: string[]): string {
+  if (sizes.length > 0 && sizes.every((size) => SIZE_PRESETS.onesize.includes(size))) return 'onesize';
+  return ['clothing', 'shoe'].find((mode) => sizes.some((size) => SIZE_PRESETS[mode].includes(size))) ?? 'custom';
+}
+
+function detectProductType(sizeMode: string, category: string): string {
+  if (sizeMode === 'onesize') return category.toLowerCase() === 'headwear' ? 'headwear' : 'accessory';
+  return { clothing: 'apparel', shoe: 'footwear' }[sizeMode] ?? 'other';
+}
+
+export function toFormState(product: ProductDetails): ProductFormState {
+  const { name, category, brand, description, images, variants } = product;
+  const sizes = unique(variants.map((v) => v.size));
+  const colors = unique(variants.map((v) => v.color));
+  const sizeMode = detectSizeMode(sizes);
+
+  return {
+    name,
+    category,
+    brand,
+    description,
+    price: String(commonPrice(product) ?? ''),
+    imageUrls: images,
+    productType: detectProductType(sizeMode, category),
+    sizeMode,
+    selectedSizes: sizes,
+    customSizes: sizes.filter((size) => !SIZE_PRESETS[sizeMode].includes(size)),
+    colors: colors.map((color) => ({ name: color, hex: colorToCss(color) })),
+    selectedColors: colors,
+    sizeStocks: Object.fromEntries(variants.map((v) => [stockKey(v.color, v.size), v.stock])),
+  };
+}
+
+/**
+ * Compares the size/color matrix of the form with the loaded variants. The loaded matrix may have gaps:
+ * a missing combination of an original size and an original color is created only if its stock was typed.
+ */
+export function diffVariants({ variants }: ProductDetails, form: ProductFormState): VariantChanges {
+  const { selectedSizes, selectedColors, sizeStocks } = form;
+  const sizes = new Set(variants.map((v) => v.size));
+  const colors = new Set(variants.map((v) => v.color));
+  // For duplicates of one combination the last one wins, as it does in `toFormState`.
+  const byKey = new Map(variants.map((v) => [stockKey(v.color, v.size), v]));
+  const changes: VariantChanges = {
+    create: [],
+    update: [],
+    delete: variants.filter((v) => !selectedSizes.includes(v.size) || !selectedColors.includes(v.color)).map((v) => v.id),
+  };
+
+  for (const color of selectedColors) {
+    for (const size of selectedSizes) {
+      const key = stockKey(color, size);
+      const existing = byKey.get(key);
+      const stock = sizeStocks[key] ?? 0;
+      if (existing) {
+        if (stock !== existing.stock) changes.update.push({ id: existing.id, stock, expectedStock: existing.stock });
+      } else if (key in sizeStocks || !sizes.has(size) || !colors.has(color)) {
+        changes.create.push({ size, color, stock });
+      }
+    }
+  }
+  return changes;
+}
+
+export function buildUpdate(product: ProductDetails, form: ProductFormState): ProductUpdate {
+  const update: ProductUpdate = {};
+  for (const field of ['name', 'category', 'brand', 'description'] as const) {
+    const value = form[field].trim();
+    if (value !== product[field].trim()) update[field] = value;
+  }
+  if (form.imageUrls.join('\n') !== product.images.join('\n')) update.images = form.imageUrls;
+
+  const price = normalizePrice(form.price);
+  if (price && Number(price) !== commonPrice(product)) update.price = Number(price);
+
+  const variants = diffVariants(product, form);
+  if (variants.create.length + variants.update.length + variants.delete.length > 0) update.variants = variants;
+  return update;
+}
