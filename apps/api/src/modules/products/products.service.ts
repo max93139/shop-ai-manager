@@ -359,6 +359,9 @@ export class ProductsService {
   /** Saves product fields, the shared price and variant changes together, or nothing at all. */
   async updateProduct(productId: string, dto: UpdateProductDto) {
     return prisma.$transaction(async (tx) => {
+      // Locked before reading: concurrent edits of one product run one after another, each seeing what the last one saved.
+      // NO KEY UPDATE is the lock an UPDATE takes, so inserts that only reference the product are not blocked.
+      await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} FOR NO KEY UPDATE`;
       const product = await tx.product.findUnique({ where: { id: productId } });
       if (!product) {
         throw new NotFoundException('Product not found');
@@ -367,18 +370,23 @@ export class ProductsService {
       const categoryId =
         dto.category !== undefined ? await this.findOrCreateCategory(dto.category.trim(), tx) : undefined;
 
-      // Editing either field moves a legacy "Brand: X" description into the brand column, so neither value is lost.
-      const editsBrandOrDescription = dto.brand !== undefined || dto.description !== undefined;
+      // While the column is null the brand may live in a legacy "Brand: X" description. Editing either field moves
+      // it into the column, so neither value is lost. Otherwise only the fields that were sent are written.
+      const editsBrand = dto.brand !== undefined;
+      const editsDescription = dto.description !== undefined;
+      const writesBrand = editsBrand || (editsDescription && product.brand === null);
+      const writesDescription =
+        editsDescription || (editsBrand && product.brand === null && /Brand:/i.test(product.description ?? ''));
       const brand = (dto.brand ?? brandOf(product)).trim();
       const description = (dto.description ?? descriptionOf(product)).trim() || null;
 
-      // Written first: the row lock makes concurrent edits of one product run one after another.
       const updated = await tx.product.update({
         where: { id: productId },
         data: {
           ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
           ...(categoryId ? { categoryId } : {}),
-          ...(editsBrandOrDescription ? { brand, description } : {}),
+          ...(writesBrand ? { brand } : {}),
+          ...(writesDescription ? { description } : {}),
           ...(dto.images !== undefined ? { images: dto.images } : {}),
           updatedAt: new Date(),
         },

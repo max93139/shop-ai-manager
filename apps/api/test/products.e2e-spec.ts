@@ -173,6 +173,43 @@ describe('products', () => {
       expect(await shown(unbranded.id)).toEqual({ brand: '', description: 'Льон. Brand: текст' });
     });
 
+    it.each([
+      ['a description edit keeps a brand', { brand: 'Nord', description: 'Шовк' }, { description: 'Льон' }, { brand: 'Prada' }],
+      ['a brand edit keeps a description', { brand: 'Nord', description: 'Шовк' }, { brand: 'Prada' }, { description: 'Льон' }],
+      [
+        'a description edit keeps a brand, on a legacy row,',
+        { brand: null, description: 'Brand: Gucci\nШовк' },
+        { description: 'Льон' },
+        { brand: 'Prada', description: 'Шовк' },
+      ],
+      [
+        'a brand edit keeps a description, on a legacy row,',
+        { brand: null, description: 'Brand: Gucci\nШовк' },
+        { brand: 'Prada' },
+        { brand: 'Gucci', description: 'Льон' },
+      ],
+    ])('%s saved while it waits for the product', async (_, stored, sent, concurrent) => {
+      const { id } = await createCoat();
+      await prisma.product.update({ where: { id }, data: stored });
+      const waitingForLock = async () => {
+        const [{ count }] = await prisma.$queryRaw<{ count: number }[]>`
+          SELECT count(*)::int AS count FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        return count > 0;
+      };
+
+      let response: Promise<request.Response> | undefined;
+      await prisma.$transaction(async (tx) => {
+        // Locks the row until commit, like another edit of the same product that is still running.
+        await tx.product.update({ where: { id }, data: concurrent });
+        response = patch(id, sent).then((res) => res);
+        while (!(await waitingForLock())) await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+
+      expect((await response)?.status).toBe(200);
+      expect((await get(id)).body).toMatchObject({ brand: 'Prada', description: 'Льон' });
+    });
+
     it('reuses the spelling of an existing size or color and the price of the variants that stay', async () => {
       const { id, l } = await createCoat();
       await prisma.productVariant.update({ where: { id: l.id }, data: { price: 1200 } });
