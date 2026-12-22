@@ -232,22 +232,27 @@ export class ProductsService {
 
     const matrix: Array<{ size: string; color: string; stock: number }> = [];
 
+    // Both maps may hold size and per-color keys; variantStocks wins on the same key.
+    const stocks: Record<string, unknown> = { ...dto.sizeStocks, ...dto.variantStocks };
+
     for (const size of sizes) {
+      // Once a size has per-color stocks, its size-only value is their total, not a default for blank colors.
+      const perColor =
+        colors.length > 1 && Object.keys(stocks).some((key) => key.endsWith(`:::${size}`) || key.endsWith(`_${size}`));
+
       for (const color of colors) {
-        // Determine stock priority: variantStocks (color+size) -> sizeStocks (size) -> colorStocks (color) -> fallbackStock
-        let variantStock = fallbackStock;
+        // Determine stock priority: color+size -> size -> colorStocks (color) -> fallbackStock
+        let variantStock = perColor ? 0 : fallbackStock;
         const variantKey1 = `${color}:::${size}`;
         const variantKey2 = `${color}_${size}`;
 
-        if (dto.variantStocks && variantKey1 in dto.variantStocks) {
-          variantStock = parseStock(dto.variantStocks[variantKey1], variantKey1);
-        } else if (dto.variantStocks && variantKey2 in dto.variantStocks) {
-          variantStock = parseStock(dto.variantStocks[variantKey2], variantKey2);
-        } else if (dto.variantStocks && size in dto.variantStocks) {
-          variantStock = parseStock(dto.variantStocks[size], size);
-        } else if (dto.sizeStocks && size in dto.sizeStocks) {
-          variantStock = parseStock(dto.sizeStocks[size], size);
-        } else if (dto.colorStocks && color in dto.colorStocks) {
+        if (variantKey1 in stocks) {
+          variantStock = parseStock(stocks[variantKey1], variantKey1);
+        } else if (variantKey2 in stocks) {
+          variantStock = parseStock(stocks[variantKey2], variantKey2);
+        } else if (!perColor && size in stocks) {
+          variantStock = parseStock(stocks[size], size);
+        } else if (!perColor && dto.colorStocks && color in dto.colorStocks) {
           variantStock = parseStock(dto.colorStocks[color], color);
         }
 

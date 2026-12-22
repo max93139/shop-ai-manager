@@ -34,6 +34,62 @@ describe('products', () => {
     ]);
   });
 
+  const stocksOf = (variants: { color: string; size: string; stock: number }[]) =>
+    variants.map((v) => `${v.color}/${v.size}:${v.stock}`).sort();
+
+  it('stores 0 for a blank color of a size that has per-color stocks', async () => {
+    // What the admin form sends: "M" and "L" are totals over colors.
+    const stocks = { 'Black:::M': 5, M: 5, Black_L: 2, L: 2 };
+    const res = await create({
+      name: 'Худі',
+      category: 'Одяг',
+      price: 1000,
+      selectedSizes: ['M', 'L'],
+      selectedColors: ['Black', 'Olive'],
+      sizeStocks: stocks,
+      variantStocks: stocks,
+    }).expect(201);
+    expect(stocksOf(res.body.variants)).toEqual(['Black/L:2', 'Black/M:5', 'Olive/L:0', 'Olive/M:0']);
+
+    const inSizeStocks = await create({
+      name: 'Світшот',
+      category: 'Одяг',
+      price: 1000,
+      selectedSizes: ['M'],
+      selectedColors: ['Black', 'Olive'],
+      sizeStocks: { 'Black:::M': 3, M: 8 },
+    }).expect(201);
+    expect(stocksOf(inSizeStocks.body.variants)).toEqual(['Black/M:3', 'Olive/M:0']);
+  });
+
+  it('applies size-only, color-only and single-color stocks to every variant', async () => {
+    const base = { category: 'Одяг', price: 1000, selectedSizes: ['M'] };
+    const bySize = await create({
+      ...base,
+      name: 'Майка',
+      selectedColors: ['Black', 'Olive'],
+      sizeStocks: { M: 4 },
+      variantStocks: { M: 4 },
+    }).expect(201);
+    expect(stocksOf(bySize.body.variants)).toEqual(['Black/M:4', 'Olive/M:4']);
+
+    const byColor = await create({
+      ...base,
+      name: 'Поло',
+      selectedColors: ['Black', 'Olive'],
+      colorStocks: { Black: 3, Olive: 1 },
+    }).expect(201);
+    expect(stocksOf(byColor.body.variants)).toEqual(['Black/M:3', 'Olive/M:1']);
+
+    const oneColor = await create({
+      ...base,
+      name: 'Лонгслів',
+      selectedColors: ['Olive'],
+      variantStocks: { 'Black:::M': 5, M: 5 },
+    }).expect(201);
+    expect(stocksOf(oneColor.body.variants)).toEqual(['Olive/M:5']);
+  });
+
   it('rejects invalid input without leaving a product behind', async () => {
     await create({ name: 'Bad price', category: 'Одяг', price: -50 }).expect(400);
     await create({ name: 'No price', category: 'Одяг' }).expect(400);
