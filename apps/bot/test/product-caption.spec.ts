@@ -1,4 +1,4 @@
-import { CaptionProduct, productCaption } from '../src/product-caption';
+import { CaptionProduct, descriptionOf, productCaption } from '../src/product-caption';
 
 const product = (overrides: Partial<CaptionProduct> = {}): CaptionProduct => ({
   name: 'Hoodie',
@@ -61,6 +61,12 @@ describe('productCaption', () => {
     }
   });
 
+  it('keeps "Brand: ..." text in the description of a branded product', () => {
+    expect(productCaption(product({ description: 'Brand: Zeta\nSoft cotton.' }))).toBe(
+      withDescription('Brand: Zeta\nSoft cotton.'),
+    );
+  });
+
   it('does not repeat the legacy brand line in the description', () => {
     const legacy = product({ brand: null, description: 'Brand: Acme\nSoft cotton.' });
 
@@ -69,5 +75,13 @@ describe('productCaption', () => {
 
   it('shows no description when it holds only the legacy brand line', () => {
     expect(productCaption(product({ brand: null, description: 'Brand: Acme' }))).toBe(head + footer);
+  });
+});
+
+describe('descriptionOf', () => {
+  it.each(['Acme', ''])('keeps "Brand: ..." text when the brand is %p', (brand) => {
+    expect(descriptionOf(product({ brand, description: 'Brand: Zeta\nSoft cotton.' }))).toBe(
+      'Brand: Zeta\nSoft cotton.',
+    );
   });
 });

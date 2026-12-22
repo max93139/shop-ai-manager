@@ -14,10 +14,10 @@ export const plainMarkdown = (value: string) => value.replace(/([*_`\[])/g, '\\$
 /** Telegram's limit for a photo caption, in UTF-16 units; counting the raw Markdown stays on the safe side. */
 const CAPTION_LIMIT = 1024;
 
-/** Description without the legacy "Brand: X" text, which `brandOf` shows as the brand while the column is empty. */
-function descriptionOf(product: CaptionProduct): string {
+/** Description without the legacy "Brand: X" text, which `brandOf` shows as the brand while the column is `null`. */
+export function descriptionOf(product: CaptionProduct): string {
   const description = product.description ?? '';
-  return (product.brand ? description : description.replace(/Brand:.*/i, '')).trim();
+  return (product.brand === null ? description.replace(/Brand:.*/i, '') : description).trim();
 }
 
 /** Escaped text of at most `limit` units, cut between code points so no escape or surrogate pair is split. */
