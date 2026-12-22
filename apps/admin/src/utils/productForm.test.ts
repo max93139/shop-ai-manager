@@ -4,6 +4,7 @@ import {
   isGap,
   isValidPrice,
   needsPrice,
+  newProductStocks,
   sortSizes,
   toFormState,
   type ProductDetails,
@@ -110,6 +111,37 @@ describe('isGap', () => {
     ['a new color', 'Navy', 'M', original.sizeStocks, false],
   ])('for %s', (_, color, size, sizeStocks, expected) => {
     expect(isGap(original, sizeStocks, color, size)).toBe(expected);
+  });
+});
+
+describe('newProductStocks', () => {
+  const draft = (changes: Partial<ProductFormState>): ProductFormState => ({
+    ...toFormState(product([])),
+    sizeMode: 'clothing',
+    selectedSizes: ['M'],
+    selectedColors: ['Black'],
+    sizeStocks: { M: 5 },
+    ...changes,
+  });
+
+  it.each<[string, Partial<ProductFormState>, Record<string, number>]>([
+    ['gives a size-only stock to the only color', {}, { 'Black:::M': 5 }],
+    ['does not repeat a size-only stock for several colors', { selectedColors: ['Black', 'Camel'] }, { 'Black:::M': 0, 'Camel:::M': 0 }],
+    [
+      'keeps the stock typed for one color after a second one is added',
+      { selectedColors: ['Black', 'Camel'], sizeStocks: { M: 7, 'Black:::M': 7 } },
+      { 'Black:::M': 7, 'Camel:::M': 0 },
+    ],
+    ['drops the stock of a removed color', { sizeStocks: { M: 7, 'Black:::M': 3, 'Camel:::M': 4 } }, { 'Black:::M': 3 }],
+    ['skips deselected sizes and sends 0 for an empty one', { selectedSizes: ['L'] }, { 'Black:::L': 0 }],
+    ['keeps size keys when no color is selected', { selectedColors: [] }, { M: 5 }],
+    [
+      'covers the implicit size of a one-size product',
+      { sizeMode: 'onesize', selectedSizes: [], sizeStocks: { 'One size': 2 } },
+      { 'Black:::One size': 2 },
+    ],
+  ])('%s', (_, changes, expected) => {
+    expect(newProductStocks(draft(changes))).toEqual(expected);
   });
 });
 

@@ -17,6 +17,7 @@ import {
   diffVariants,
   isValidPrice,
   needsPrice,
+  newProductStocks,
   normalizePrice,
   sortSizes,
   toFormState,
@@ -293,7 +294,11 @@ export default function ProductForm({ onBack, onSave, initial, onReload }: Produ
   const submit = async () => {
     setSaving(true);
     setError(null);
-    const failure = await onSave({ ...form, price: normalizePrice(price) });
+    const failure = await onSave({
+      ...form,
+      price: normalizePrice(price),
+      sizeStocks: original ? sizeStocks : newProductStocks(form),
+    });
     setError(failure ?? null);
     setSaving(false);
   };

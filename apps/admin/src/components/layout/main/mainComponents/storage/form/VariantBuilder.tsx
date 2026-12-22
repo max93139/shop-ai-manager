@@ -3,7 +3,15 @@
 import React, { useState, useRef, useEffect } from 'react';
 import AddColorModal from './AddColorModal';
 import { useTranslation } from '@/hooks/useTranslation';
-import { SIZE_PRESETS, isGap, stockKey, type ColorOption, type ProductFormState } from '@/utils/productForm';
+import {
+  SIZE_PRESETS,
+  isGap,
+  newProductStock,
+  stockKey,
+  stockSizes,
+  type ColorOption,
+  type ProductFormState,
+} from '@/utils/productForm';
 
 export interface VariantBuilderProps {
   productType: string;
@@ -165,12 +173,8 @@ export default function VariantBuilder({
 
   // Helper to read stock value for a size (and optional color)
   const getStockForSize = (size: string, colorName?: string): number => {
-    if (colorName) {
-      const variantKey = stockKey(colorName, size);
-      if (variantKey in sizeStocks) return sizeStocks[variantKey];
-      return !original && selectedColors.length <= 1 ? (sizeStocks[size] ?? 0) : 0;
-    }
-    return sizeStocks[size] ?? 0;
+    if (original && colorName) return sizeStocks[stockKey(colorName, size)] ?? 0;
+    return newProductStock({ selectedColors, sizeStocks }, size, colorName);
   };
 
   /** When editing, 0 is a real stock and a dash is a combination that will not be created. */
@@ -235,7 +239,7 @@ export default function VariantBuilder({
 
   // Calculate Total Stock Sum
   const effectiveColors = selectedColors.length > 0 ? selectedColors : ['Standard'];
-  const effectiveSizes = selectedSizes.length > 0 ? selectedSizes : (sizeMode === 'onesize' ? ['One size'] : []);
+  const effectiveSizes = stockSizes({ sizeMode, selectedSizes });
 
   const totalStockSum = selectedColors.length > 0
     ? effectiveColors.reduce((acc, col) => {

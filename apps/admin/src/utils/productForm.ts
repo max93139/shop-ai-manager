@@ -159,6 +159,37 @@ export function toFormState(product: ProductDetails): ProductFormState {
   };
 }
 
+type StockMatrix = Pick<ProductFormState, 'sizeMode' | 'selectedSizes' | 'selectedColors' | 'sizeStocks'>;
+
+/** Sizes that have a stock input; a one-size product has one even when no size is selected. */
+export function stockSizes({ sizeMode, selectedSizes }: Pick<StockMatrix, 'sizeMode' | 'selectedSizes'>): string[] {
+  return selectedSizes.length === 0 && sizeMode === 'onesize' ? SIZE_PRESETS.onesize : selectedSizes;
+}
+
+/** Stock of a combination in a new product; a stock stored for the size alone counts only while there is one color. */
+export function newProductStock(
+  { selectedColors, sizeStocks }: Pick<StockMatrix, 'selectedColors' | 'sizeStocks'>,
+  size: string,
+  color?: string,
+): number {
+  const sizeStock = sizeStocks[size] ?? 0;
+  if (!color) return sizeStock;
+  return sizeStocks[stockKey(color, size)] ?? (selectedColors.length <= 1 ? sizeStock : 0);
+}
+
+/**
+ * Stocks to send for a new product, exactly as the form shows them. Every combination gets its own key, because
+ * the API gives the stock of the size alone to each color without one.
+ */
+export function newProductStocks(form: StockMatrix): Record<string, number> {
+  const colors = form.selectedColors.length > 0 ? form.selectedColors : [undefined];
+  return Object.fromEntries(
+    colors.flatMap((color) =>
+      stockSizes(form).map((size) => [color ? stockKey(color, size) : size, newProductStock(form, size, color)]),
+    ),
+  );
+}
+
 /** Compares the size/color matrix of the form with the loaded variants; gaps of the loaded matrix are not created. */
 export function diffVariants(product: ProductDetails, form: ProductFormState): VariantChanges {
   const { variants } = product;
