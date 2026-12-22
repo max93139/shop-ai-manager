@@ -5,6 +5,7 @@ import { brandOf, getStoreSettings, prisma } from '@shop-ai/database';
 import { searchNpSettlements, getNpWarehouses } from './nova-poshta';
 import { createPrismaSessionStorage } from './session-storage';
 import { createMonobankInvoice } from './monobank';
+import { plainMarkdown, productCaption } from './product-caption';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
@@ -332,22 +333,9 @@ async function showProductDetails(ctx: MyContext, productId: string) {
       });
     }
 
-    const brand = brandOf(product);
-
-    const minPrice = product.variants.length > 0
-      ? Math.min(...product.variants.map((v) => Number(v.price)))
-      : 0;
-
     // Get unique colors that have at least one variant with stock (or all colors)
     const uniqueColors = Array.from(new Set(product.variants.map((v) => v.color)));
-    const allSizes = Array.from(new Set(product.variants.map((v) => v.size))).join(', ');
-
-    let caption = `🛍 **${product.name}**\n`;
-    if (brand) caption += `🏷️ Бренд: **${brand}**\n`;
-    caption += `📂 Категорія: **${product.category?.name || 'Загальне'}**\n`;
-    caption += `📏 Доступні розміри: **${allSizes || 'One size'}**\n`;
-    caption += `💰 Ціна: **${minPrice} ₴**\n\n`;
-    caption += `🎨 **Оберіть колір для замовлення:**`;
+    const caption = productCaption(product);
 
     const keyboard = new InlineKeyboard();
 
@@ -1278,9 +1266,6 @@ bot.callbackQuery('cancel_order_final', async (ctx) => {
   await ctx.answerCallbackQuery({ text: 'Замовлення скасовано' });
   await ctx.reply('Замовлення скасовано.', { reply_markup: getMainMenuKeyboard() });
 });
-
-/** Escapes Markdown control characters in text an admin typed, so it cannot break a formatted message. */
-const plainMarkdown = (value: string) => value.replace(/([*_`\[])/g, '\\$1');
 
 async function greetingTitle() {
   const settings = await getStoreSettings().catch(() => null);
