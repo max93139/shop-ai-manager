@@ -75,7 +75,11 @@ export default function ImageUploader({
       <input
         type="file"
         ref={fileInputRef}
-        onChange={(e) => handleFiles(e.target.files)}
+        onChange={(e) => {
+          handleFiles(e.target.files);
+          // Otherwise picking a removed photo again fires no change event.
+          e.target.value = '';
+        }}
         accept="image/*"
         multiple
         className="hidden"

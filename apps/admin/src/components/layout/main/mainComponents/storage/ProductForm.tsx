@@ -101,7 +101,7 @@ const DRAFT_STORAGE_KEY = 'shop_ai_create_product_draft';
 
 export default function ProductForm({ onBack, onSave, initial, onReload }: ProductFormProps) {
   const { t, formatVariantChanges } = useTranslation();
-  const storedCategories = useAppSelector((state) => state.products.filterOptions.categories);
+  const { categories: storedCategories, brands: storedBrands } = useAppSelector((state) => state.products.filterOptions);
   const [original] = useState(() => (initial ? toFormState(initial) : undefined));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<SaveError | null>(null);
@@ -421,7 +421,7 @@ export default function ProductForm({ onBack, onSave, initial, onReload }: Produ
             price={price}
             pricePlaceholder={hasMixedPrices ? t.mixedPricesHint : undefined}
             description={description}
-            brandOptions={brandOptions}
+            brandOptions={[...new Set([...brandOptions, ...storedBrands])]}
             categories={categories}
             onNameChange={setName}
             onCategoryChange={setCategory}

@@ -133,8 +133,10 @@ export default function Inventory() {
     router.replace(listUrl, { scroll: false });
   };
 
+  const closeEditor = () => router.replace(listUrl, { scroll: false });
+
   const handleEdited = () => {
-    router.push(listUrl);
+    closeEditor();
     dispatch(fetchProducts());
     dispatch(fetchFilterOptions());
   };
@@ -150,7 +152,7 @@ export default function Inventory() {
   if (editedProductId) {
     return (
       <div className="flex flex-col w-full">
-        <EditProductPanel productId={editedProductId} onClose={() => router.push(listUrl)} onSaved={handleEdited} />
+        <EditProductPanel productId={editedProductId} onClose={closeEditor} onSaved={handleEdited} />
       </div>
     );
   }

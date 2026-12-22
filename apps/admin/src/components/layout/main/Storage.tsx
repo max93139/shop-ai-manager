@@ -87,6 +87,7 @@ export default function Storage() {
         name: formData.name,
         category: formData.category,
         brand: formData.brand,
+        description: formData.description,
         price: formData.price,
         selectedSizes: formData.selectedSizes,
         selectedColors: formData.selectedColors,
