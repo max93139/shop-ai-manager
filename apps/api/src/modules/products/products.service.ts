@@ -33,10 +33,10 @@ function generateSku(size: string, color: string): string {
 const variantKey = ({ size, color }: { size: string; color: string }) =>
   `${color.trim().toLowerCase()}:::${size.trim().toLowerCase()}`;
 
-/** Description without the legacy "Brand: X" text, which `brandOf` returns as the brand while the column is empty. */
+/** Description without the legacy "Brand: X" text, which `brandOf` returns as the brand while the column is null. */
 function descriptionOf(product: { brand: string | null; description: string | null }): string {
   const description = product.description ?? '';
-  return (product.brand ? description : description.replace(/Brand:.*/i, '')).trim();
+  return (product.brand === null ? description.replace(/Brand:.*/i, '') : description).trim();
 }
 
 export interface ProductsQueryDto {
@@ -309,7 +309,7 @@ export class ProductsService {
           name,
           slug,
           categoryId,
-          brand: dto.brand?.trim() || null,
+          brand: dto.brand?.trim() ?? '',
           description: dto.description?.trim() || null,
           images: dto.images || [],
         },
@@ -367,9 +367,10 @@ export class ProductsService {
       const categoryId =
         dto.category !== undefined ? await this.findOrCreateCategory(dto.category.trim(), tx) : undefined;
 
-      // Clearing the legacy "Brand: X" text keeps it from shadowing an edited brand.
-      const clearsLegacyBrand = dto.brand !== undefined && /Brand:/i.test(product.description ?? '');
-      const description = dto.description !== undefined ? dto.description.trim() || null : clearsLegacyBrand ? null : undefined;
+      // Editing either field moves a legacy "Brand: X" description into the brand column, so neither value is lost.
+      const editsBrandOrDescription = dto.brand !== undefined || dto.description !== undefined;
+      const brand = (dto.brand ?? brandOf(product)).trim();
+      const description = (dto.description ?? descriptionOf(product)).trim() || null;
 
       // Written first: the row lock makes concurrent edits of one product run one after another.
       const updated = await tx.product.update({
@@ -377,8 +378,7 @@ export class ProductsService {
         data: {
           ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
           ...(categoryId ? { categoryId } : {}),
-          ...(dto.brand !== undefined ? { brand: dto.brand.trim() || null } : {}),
-          ...(description !== undefined ? { description } : {}),
+          ...(editsBrandOrDescription ? { brand, description } : {}),
           ...(dto.images !== undefined ? { images: dto.images } : {}),
           updatedAt: new Date(),
         },
@@ -429,8 +429,15 @@ export class ProductsService {
     if (kept.length + create.length === 0) {
       throw new BadRequestException('A product needs at least one variant');
     }
+    // "black" next to an existing "Black" would show up in the bot as a second color.
+    const spelling = new Map(current.flatMap((v) => [v.size, v.color]).map((value) => [value.toLowerCase(), value]));
+    const added = create.map(({ size, color, stock }) => ({
+      size: spelling.get(size.toLowerCase()) ?? size,
+      color: spelling.get(color.toLowerCase()) ?? color,
+      stock,
+    }));
     const combinations = new Set(kept.map(variantKey));
-    for (const variant of create) {
+    for (const variant of added) {
       const key = variantKey(variant);
       if (combinations.has(key)) {
         throw new BadRequestException(`Variant ${variant.color} / ${variant.size} already exists`);
@@ -452,14 +459,14 @@ export class ProductsService {
       await tx.productVariant.deleteMany({ where: { id: { in: deleted }, productId } });
     }
 
-    if (create.length > 0) {
-      const currentPrices = new Set(current.map((v) => Number(v.price)));
+    if (added.length > 0) {
+      const currentPrices = new Set((kept.length > 0 ? kept : current).map((v) => Number(v.price)));
       if (price === undefined && currentPrices.size !== 1) {
         throw new BadRequestException('Set a price: existing variants have different prices');
       }
       const newPrice = price ?? [...currentPrices][0];
       await tx.productVariant.createMany({
-        data: create.map(({ size, color, stock }) => ({
+        data: added.map(({ size, color, stock }) => ({
           productId,
           sku: generateSku(size, color),
           size,

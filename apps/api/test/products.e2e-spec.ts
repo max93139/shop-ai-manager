@@ -142,6 +142,44 @@ describe('products', () => {
       expect((await get(id)).body.description).toBe('Шовк. Brand: опис');
     });
 
+    it('never loses a brand or description while the legacy brand line is phased out', async () => {
+      const legacy = await createCoat({ brand: '' });
+      const setLegacy = () =>
+        prisma.product.update({ where: { id: legacy.id }, data: { brand: null, description: 'Brand: Gucci\nШовк' } });
+      const shown = async (id: string) => {
+        const { brand, description } = (await get(id).expect(200)).body;
+        return { brand, description };
+      };
+
+      await setLegacy();
+      await patch(legacy.id, { description: 'Льон' }).expect(200);
+      expect(await shown(legacy.id)).toEqual({ brand: 'Gucci', description: 'Льон' });
+
+      await setLegacy();
+      await patch(legacy.id, { brand: 'Prada' }).expect(200);
+      expect(await shown(legacy.id)).toEqual({ brand: 'Prada', description: 'Шовк' });
+
+      await setLegacy();
+      await patch(legacy.id, { brand: '' }).expect(200);
+      expect(await shown(legacy.id)).toEqual({ brand: '', description: 'Шовк' });
+
+      const branded = await createCoat({ description: 'Brand: частина тексту' });
+      await patch(branded.id, { brand: 'Other' }).expect(200);
+      expect(await shown(branded.id)).toEqual({ brand: 'Other', description: 'Brand: частина тексту' });
+
+      const unbranded = await createCoat({ brand: '', description: 'Шовк. Brand: текст' });
+      expect(await shown(unbranded.id)).toEqual({ brand: '', description: 'Шовк. Brand: текст' });
+      await patch(unbranded.id, { description: 'Льон. Brand: текст' }).expect(200);
+      expect(await shown(unbranded.id)).toEqual({ brand: '', description: 'Льон. Brand: текст' });
+    });
+
+    it('reuses the spelling of an existing size or color and the price of the variants that stay', async () => {
+      const { id, l } = await createCoat();
+      await prisma.productVariant.update({ where: { id: l.id }, data: { price: 1200 } });
+      await patch(id, { variants: { delete: [l.id], create: [{ size: 's', color: 'black', stock: 1 }] } }).expect(200);
+      expect((await variantsOf(id)).map((v) => `${v.color}:${v.size}:${v.price}`)).toEqual(['Black:M:1000', 'Black:s:1000']);
+    });
+
     it('adds, updates and deletes variants, keeping ids and SKUs of the ones that stay', async () => {
       const { id, m, l } = await createCoat();
       await patch(id, {
@@ -210,6 +248,13 @@ describe('products', () => {
         { variants: { delete: [m.id, l.id] } },
         { variants: { delete: [m.id], update: [{ id: m.id, stock: 8, expectedStock: 5 }] } },
         { price: 0 },
+        { price: null },
+        { price: 100_000_000 },
+        { description: null },
+        { brand: null },
+        { variants: null },
+        { variants: { create: null } },
+        { variants: { update: [{ id: m.id, stock: 3_000_000_000, expectedStock: 5 }] } },
       ];
       for (const body of rejected) {
         const res = await patch(id, { name: 'Не зберегти', ...body });
