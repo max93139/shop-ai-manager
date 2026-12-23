@@ -76,6 +76,7 @@ describe('searchProducts', () => {
     ['есть черные джинсы', ['Джинси Slim']],
     ['футболка біла L', ['Футболка Basic']],
     ['що є в наявності з взуття', ['Кросівки Nike Air', 'Черевики Classic']],
+    ['що є в наявності з курток', ['Куртка пуховик Urban', 'Парка Winter']],
     ['кроссовки с белой подошвой', ['Кросівки Nike Air']],
     ['біла кепка', ['Кепка Sport']],
     ['timberland', ['Черевики Classic']],
@@ -114,6 +115,21 @@ describe('searchProducts', () => {
 
   it('is not exact when an asked Latin brand is not in the shop', async () => {
     expect(await search('кросівки adidas')).toEqual({ exact: false, names: ['Кросівки Nike Air'] });
+  });
+
+  it.each([
+    ['кросівки timberland', ['Кросівки Nike Air']],
+    ['кросівки sport', ['Кросівки Nike Air']],
+    ['черевики winter', ['Черевики Classic']],
+  ])('offers the asked kind when a word of "%s" names another product', async (question, names) => {
+    expect(await search(question)).toEqual({ exact: false, names });
+  });
+
+  it.each([
+    ['сорочка і футболка', ['Сорочка Oxford', 'Футболка Basic']],
+    ['куртка і худі', ['Куртка вітровка', 'Куртка пуховик Urban', 'Парка Winter']],
+  ])('keeps every item of "%s"', async (question, names) => {
+    expect((await search(question)).names).toEqual(expect.arrayContaining(names));
   });
 
   it('returns both kinds of a question about two things', async () => {

@@ -92,7 +92,10 @@ async function scopeOf(query: ProductQuery) {
       ids = [...new Set(matches.flat())];
       loose = true;
     }
-    filters.push({ id: { in: ids } });
+    const named: Prisma.ProductWhereInput = { id: { in: ids } };
+    // Words that name only products of another kind must not leave the asked kind with nothing.
+    if (filters.length > 0 && (await prisma.product.count({ where: { AND: [...filters, named] } })) === 0) loose = true;
+    else filters.push(named);
   }
 
   return { filters, loose };
