@@ -1,0 +1,183 @@
+import { brandOf, prisma } from '@shop-ai/database';
+import type { Prisma } from '@shop-ai/database';
+import { descriptionOf } from '../product-caption';
+import { ProductKind, ProductQuery, parseQuery } from './query';
+
+const MAX_PRODUCTS = 8;
+/** Lowest pg_trgm word similarity between a customer's word and a product's name or brand. */
+const NAME_THRESHOLD = 0.5;
+
+export interface FoundProduct {
+  id: string;
+  name: string;
+  category: string;
+  brand: string;
+  description: string;
+  variants: { color: string; size: string; price: number; stock: number }[];
+}
+
+export interface SearchResult {
+  /** False when the products only come close to what was asked, or when there are none. */
+  exact: boolean;
+  products: FoundProduct[];
+}
+
+/** One condition on a variant, as a database filter and as a check of a loaded variant. */
+interface Condition {
+  where: Prisma.ProductVariantWhereInput;
+  holds: (variant: FoundProduct['variants'][number]) => boolean;
+}
+
+/** Ids of products whose name or brand, including the legacy "Brand: X" one, is close to any of the forms. */
+async function idsByName(forms: string[]): Promise<string[]> {
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT p.id FROM products p
+    WHERE EXISTS (
+      SELECT 1 FROM unnest(${forms}::text[]) AS f(form)
+      WHERE word_similarity(
+        f.form,
+        concat_ws(' ', p.name, coalesce(p.brand, substring(p.description from '(?i)brand:\\s*([^\\n\\r]+)')))
+      ) >= ${NAME_THRESHOLD}
+    )`;
+  return rows.map((row) => row.id);
+}
+
+const categoryIn = (names: string[]): Prisma.ProductWhereInput => ({
+  category: { name: { in: names, mode: 'insensitive' } },
+});
+
+/** Moves words that are exactly a category or colour of the database into the query's criteria. */
+async function useDatabaseValues(query: ProductQuery): Promise<void> {
+  if (query.words.length === 0) return;
+  const [categories, colors] = await Promise.all([
+    prisma.category.findMany({ select: { name: true } }),
+    prisma.productVariant.findMany({ distinct: ['color'], select: { color: true } }),
+  ]);
+  const categoryNames = new Set(categories.map((c) => c.name.toLowerCase()));
+  const colorNames = new Set(colors.map((v) => v.color.toLowerCase()));
+
+  query.words = query.words.filter((word) => {
+    if (categoryNames.has(word)) query.kinds.push({ categories: [word], names: [] });
+    else if (colorNames.has(word)) query.colors.push(word);
+    else return true;
+    return false;
+  });
+}
+
+/** Filter of one asked thing; `loose` when its name matched nothing, so the whole category stands in. */
+async function kindFilter({ categories, names }: ProductKind) {
+  if (names.length === 0) return { where: categoryIn(categories), loose: false };
+
+  const where: Prisma.ProductWhereInput = { ...categoryIn(categories), id: { in: await idsByName(names) } };
+  const loose = (await prisma.product.count({ where })) === 0;
+  return { where: loose ? categoryIn(categories) : where, loose };
+}
+
+/** Products the question is about, before colour, size, price and stock. */
+async function scopeOf(query: ProductQuery) {
+  const kinds = await Promise.all(query.kinds.map(kindFilter));
+  let loose = kinds.some((kind) => kind.loose);
+  const filters: Prisma.ProductWhereInput[] = kinds.length ? [{ OR: kinds.map((kind) => kind.where) }] : [];
+
+  const matches: string[][] = [];
+  for (const word of query.words) {
+    const ids = await idsByName([word]);
+    if (ids.length > 0) matches.push(ids);
+    // An unknown Latin word is most likely a brand or model the shop does not carry.
+    else if (/^[a-z]+$/.test(word)) loose = true;
+  }
+  if (matches.length > 0) {
+    let ids = matches.reduce((all, next) => all.filter((id) => next.includes(id)));
+    if (ids.length === 0) {
+      ids = [...new Set(matches.flat())];
+      loose = true;
+    }
+    filters.push({ id: { in: ids } });
+  }
+
+  return { filters, loose };
+}
+
+function conditionsOf({ colors, sizes, minPrice, maxPrice, inStock }: ProductQuery): Condition[] {
+  const conditions: Condition[] = [];
+  if (colors.length > 0) {
+    conditions.push({
+      where: { color: { in: colors, mode: 'insensitive' } },
+      holds: (v) => colors.includes(v.color.toLowerCase()),
+    });
+  }
+  if (sizes.length > 0) {
+    conditions.push({
+      where: { size: { in: sizes, mode: 'insensitive' } },
+      holds: (v) => sizes.includes(v.size.toLowerCase()),
+    });
+  }
+  if (minPrice !== undefined || maxPrice !== undefined) {
+    conditions.push({
+      where: { price: { gte: minPrice, lte: maxPrice } },
+      holds: (v) => v.price >= (minPrice ?? 0) && v.price <= (maxPrice ?? Infinity),
+    });
+  }
+  if (inStock) conditions.push({ where: { stock: { gt: 0 } }, holds: (v) => v.stock > 0 });
+  return conditions;
+}
+
+async function load(where: Prisma.ProductWhereInput): Promise<FoundProduct[]> {
+  const products = await prisma.product.findMany({
+    where,
+    include: { category: true, variants: { orderBy: [{ color: 'asc' }, { size: 'asc' }, { sku: 'asc' }] } },
+  });
+  return products.map((product) => ({
+    id: product.id,
+    name: product.name,
+    category: product.category.name,
+    brand: brandOf(product),
+    description: descriptionOf(product),
+    variants: product.variants.map(({ color, size, price, stock }) => ({ color, size, price: Number(price), stock })),
+  }));
+}
+
+/** Closest first: most conditions met by one variant, then in stock, then by name. */
+function ranked(products: FoundProduct[], conditions: Condition[]): FoundProduct[] {
+  const rank = (product: FoundProduct) =>
+    Math.max(
+      0,
+      ...product.variants.map((v) => conditions.filter((c) => c.holds(v)).length * 2 + (v.stock > 0 ? 1 : 0)),
+    );
+  return products
+    .map((product) => ({ product, rank: rank(product) }))
+    .sort(
+      (a, b) =>
+        b.rank - a.rank ||
+        a.product.name.localeCompare(b.product.name, 'uk') ||
+        a.product.id.localeCompare(b.product.id),
+    )
+    .slice(0, MAX_PRODUCTS)
+    .map(({ product }) => product);
+}
+
+/**
+ * Products for a customer's question. Colour, size, price and stock must hold for one variant; when nothing
+ * does, the closest products of the same scope are returned as not exact. A question that names nothing about a
+ * product gets none.
+ */
+export async function searchProducts(question: string): Promise<SearchResult> {
+  const query = parseQuery(question);
+  await useDatabaseValues(query);
+
+  const scope = await scopeOf(query);
+  const conditions = conditionsOf(query);
+  if (scope.filters.length === 0 && conditions.length === 0) return { exact: false, products: [] };
+
+  const oneVariant: Prisma.ProductWhereInput = conditions.length
+    ? { variants: { some: { AND: conditions.map((c) => c.where) } } }
+    : {};
+  const found = await load({ AND: [...scope.filters, oneVariant] });
+  if (found.length > 0) return { exact: !scope.loose, products: ranked(found, conditions) };
+
+  // Without a named product, "close" means meeting at least one condition; stock alone says nothing about it.
+  const nearest = scope.filters.length
+    ? { AND: scope.filters }
+    : { variants: { some: { OR: conditions.filter((c) => !('stock' in c.where)).map((c) => c.where) } } };
+  return { exact: false, products: ranked(await load(nearest), conditions) };
+}

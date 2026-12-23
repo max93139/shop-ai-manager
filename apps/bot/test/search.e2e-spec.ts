@@ -1,0 +1,157 @@
+import { prisma } from '@shop-ai/database';
+import { searchProducts } from '../src/assistant/search';
+
+type Variant = [color: string, size: string, price: number, stock: number];
+
+let serial = 0;
+
+async function addProduct(
+  category: string,
+  name: string,
+  variants: Variant[],
+  extra: { brand?: string; description?: string } = {},
+) {
+  const slug = category.toLowerCase();
+  const id = ++serial;
+  await prisma.product.create({
+    data: {
+      name,
+      slug: `p-${id}`,
+      ...extra,
+      category: { connectOrCreate: { where: { slug }, create: { name: category, slug } } },
+      variants: {
+        create: variants.map(([color, size, price, stock], i) => ({
+          sku: `sku-${id}-${i}`,
+          color,
+          size,
+          price,
+          stock,
+        })),
+      },
+    },
+  });
+}
+
+async function clearCatalog() {
+  await prisma.product.deleteMany();
+  await prisma.category.deleteMany();
+}
+
+async function seedCatalog() {
+  await addProduct('Footwear', 'Кросівки Nike Air', [['Black', '42', 3500, 5], ['White', '43', 3600, 0]], {
+    brand: 'Nike',
+  });
+  await addProduct('Footwear', 'Черевики Classic', [['Brown', '42', 5200, 2]], {
+    description: 'Шкіряні.\nBrand: Timberland',
+  });
+  await addProduct('Outerwear', 'Куртка пуховик Urban', [['Black', 'M', 3800, 3], ['Black', 'L', 4500, 1]]);
+  await addProduct('Outerwear', 'Куртка вітровка', [['Black', 'S', 2500, 0]]);
+  await addProduct('Outerwear', 'Парка Winter', [['Olive', 'L', 3900, 2]]);
+  await addProduct('Trousers', 'Джинси Slim', [['Black', '32', 1500, 4], ['Blue', '34', 1600, 2]]);
+  await addProduct('Trousers', 'Штани карго', [['Black', 'M', 1200, 3]]);
+  await addProduct('Shirts', 'Футболка Basic', [['White', 'L', 500, 10]]);
+  await addProduct('Shirts', 'Сорочка Oxford', [['White', 'L', 900, 2]]);
+  await addProduct('Knitwear', 'Светр Merino', [['Grey', 'M', 2000, 1]]);
+  await addProduct('Headwear', 'Кепка Sport', [['Wite', 'One size', 400, 5]]);
+}
+
+async function search(question: string) {
+  const { exact, products } = await searchProducts(question);
+  return { exact, names: products.map((p) => p.name) };
+}
+
+beforeEach(async () => {
+  await clearCatalog();
+  await seedCatalog();
+});
+afterAll(async () => {
+  await clearCatalog();
+  await prisma.$disconnect();
+});
+
+describe('searchProducts', () => {
+  it.each([
+    ['чорна куртка до 4000', ['Куртка пуховик Urban', 'Куртка вітровка']],
+    ['кросівки 42 розмір', ['Кросівки Nike Air']],
+    ['есть черные джинсы', ['Джинси Slim']],
+    ['футболка біла L', ['Футболка Basic']],
+    ['що є в наявності з взуття', ['Кросівки Nike Air', 'Черевики Classic']],
+    ['кроссовки с белой подошвой', ['Кросівки Nike Air']],
+    ['біла кепка', ['Кепка Sport']],
+    ['timberland', ['Черевики Classic']],
+    ['парка', ['Парка Winter']],
+    ['grey', ['Светр Merino']],
+  ])('finds exact matches for "%s"', async (question, names) => {
+    expect(await search(question)).toEqual({ exact: true, names });
+  });
+
+  it.each(['привіт', 'яка погода', 'скільки коштує доставка', 'дякую!', ''])(
+    'returns no products for "%s"',
+    async (question) => {
+      expect(await search(question)).toEqual({ exact: false, names: [] });
+    },
+  );
+
+  it('requires colour and size in one variant and marks the nearest ones', async () => {
+    await clearCatalog();
+    await addProduct('Shirts', 'Футболка Duo', [['Black', 'S', 500, 1], ['White', 'M', 500, 1]]);
+
+    expect(await search('чорна M')).toEqual({ exact: false, names: ['Футболка Duo'] });
+  });
+
+  it('requires price and stock in the same variant', async () => {
+    expect(await search('куртка L до 4000')).toEqual({ exact: true, names: ['Парка Winter'] });
+    expect((await search('чорна вітровка в наявності')).exact).toBe(false);
+  });
+
+  it('offers the named product when the asked size is absent', async () => {
+    expect(await search('кросівки 46 розмір')).toEqual({ exact: false, names: ['Кросівки Nike Air'] });
+  });
+
+  it('offers the whole category when no name matches', async () => {
+    expect(await search('туфлі')).toEqual({ exact: false, names: ['Кросівки Nike Air', 'Черевики Classic'] });
+  });
+
+  it('is not exact when an asked Latin brand is not in the shop', async () => {
+    expect(await search('кросівки adidas')).toEqual({ exact: false, names: ['Кросівки Nike Air'] });
+  });
+
+  it('returns both kinds of a question about two things', async () => {
+    expect((await search('джинси і кепка')).names).toEqual(['Джинси Slim', 'Кепка Sport']);
+  });
+
+  it('matches colours and categories the dictionary does not know', async () => {
+    await addProduct('Аксесуари', 'Ремінь', [['Mustard', 'One size', 300, 1]]);
+
+    expect(await search('mustard')).toEqual({ exact: true, names: ['Ремінь'] });
+    expect(await search('аксесуари')).toEqual({ exact: true, names: ['Ремінь'] });
+  });
+
+  it('returns at most 8 products, in stock first, in a stable order', async () => {
+    for (let i = 0; i < 10; i++) {
+      await addProduct('Headwear', `Кепка ${i}`, [['Black', 'One size', 400, i < 3 ? 0 : 1]]);
+    }
+
+    const { names } = await search('чорна кепка');
+
+    expect(names).toEqual([3, 4, 5, 6, 7, 8, 9, 0].map((i) => `Кепка ${i}`));
+  });
+
+  it('returns plain data with the legacy brand taken out of the description', async () => {
+    const [product] = (await searchProducts('черевики')).products;
+
+    expect(product).toEqual({
+      id: expect.any(String),
+      name: 'Черевики Classic',
+      category: 'Footwear',
+      brand: 'Timberland',
+      description: 'Шкіряні.',
+      variants: [{ color: 'Brown', size: '42', price: 5200, stock: 2 }],
+    });
+  });
+
+  it('treats quotes and SQL in a question as text', async () => {
+    await expect(searchProducts("кросівки'; DROP TABLE products; --")).resolves.toBeDefined();
+    expect(await prisma.product.count()).toBeGreaterThan(0);
+  });
+});
