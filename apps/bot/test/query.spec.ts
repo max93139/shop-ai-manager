@@ -144,13 +144,17 @@ describe('parseQuery: prices', () => {
     ['менше 1000', { maxPrice: 1000 }],
     ['меньше 1000', { maxPrice: 1000 }],
     ['не менее 1000', { minPrice: 1000 }],
+    ['больше 2000', { minPrice: 2000 }],
+    ['больше 2000 грн', { minPrice: 2000 }],
+    ['больше, чем 2000 грн', { minPrice: 2000 }],
+    ['не больше 2000', { maxPrice: 2000 }],
   ])('reads "%s"', (text, price) => {
     const query = parseQuery(text);
     expect({ minPrice: query.minPrice, maxPrice: query.maxPrice }).toEqual(price);
     expect(query.sizes).toEqual([]);
   });
 
-  it.each(['до 2 тисяч', 'до 2 тыс грн', 'дешевше ніж 2000', 'дороже чем 2000', '42 розмірів', 'без размеров'])(
+  it.each(['до 2 тисяч', 'до 2 тыс грн', 'дешевше ніж 2000', 'дороже чем 2000', 'больше 2000', '42 розмірів', 'без размеров'])(
     'leaves no words to match against names in "%s"',
     (text) => {
       expect(parseQuery(text).words).toEqual([]);

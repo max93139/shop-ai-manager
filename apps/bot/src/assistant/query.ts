@@ -26,7 +26,7 @@ const STOCK_WORD = /^(наявн|налич)/;
 const CURRENCY = /^(грн|гривн|гривен|uah|руб)/;
 const THOUSANDS = /^(тис|тыс)(яч\p{L}*)?$/u;
 const MAX_WORDS = new Set(['до', 'дешевше', 'дешевле', 'менше', 'меньше', 'менее', 'максимум']);
-const MIN_WORDS = new Set(['від', 'от', 'дорожче', 'дороже', 'більше', 'более', 'мінімум', 'минимум']);
+const MIN_WORDS = new Set(['від', 'от', 'дорожче', 'дороже', 'більше', 'больше', 'более', 'мінімум', 'минимум']);
 /** Words that may stand between a comparison and its number: "дешевше за", "дороже чем". */
 const COMPARISON_LINKS = new Set(['за', 'ніж', 'чем']);
 /** Below this a number without a currency is never a price here; it can only be a shoe or trouser size. */
