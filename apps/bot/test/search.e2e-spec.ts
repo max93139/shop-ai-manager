@@ -126,6 +126,27 @@ describe('searchProducts', () => {
   });
 
   it.each([
+    ['сукня червона', ['сукня']],
+    ['сукня чорна', ['сукня']],
+    ['спідниця M', ['спідниця']],
+    ['подарунок хлопцю до 1000 грн', ['подарунок', 'хлопцю']],
+  ])('is not exact when nothing of "%s" names a product of the shop', async (question, unmatched) => {
+    const result = await searchProducts(question);
+
+    expect({ exact: result.exact, unmatched: result.unmatched }).toEqual({ exact: false, unmatched });
+  });
+
+  it.each([
+    ['чорна M', []],
+    ['куртка с капюшоном', ['капюшоном']],
+  ])('stays exact for "%s"', async (question, unmatched) => {
+    const result = await searchProducts(question);
+
+    expect(result.products.length).toBeGreaterThan(0);
+    expect({ exact: result.exact, unmatched: result.unmatched }).toEqual({ exact: true, unmatched });
+  });
+
+  it.each([
     ['сорочка і футболка', ['Сорочка Oxford', 'Футболка Basic']],
     ['куртка і худі', ['Куртка вітровка', 'Куртка пуховик Urban', 'Парка Winter']],
   ])('keeps every item of "%s"', async (question, names) => {

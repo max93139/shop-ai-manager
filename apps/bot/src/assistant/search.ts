@@ -20,6 +20,8 @@ export interface SearchResult {
   /** False when the products only come close to what was asked, or when there are none. */
   exact: boolean;
   products: FoundProduct[];
+  /** Words of the question that matched nothing in the dictionary or the catalogue. */
+  unmatched: string[];
 }
 
 /** One condition on a variant, as a database filter and as a check of a loaded variant. */
@@ -80,11 +82,15 @@ async function scopeOf(query: ProductQuery) {
   const filters: Prisma.ProductWhereInput[] = kinds.length ? [{ OR: kinds.map((kind) => kind.where) }] : [];
 
   const matches: string[][] = [];
-  for (const word of query.words) {
+  const unmatched: string[] = [];
+  for (const word of new Set(query.words)) {
     const ids = await idsByName([word]);
     if (ids.length > 0) matches.push(ids);
-    // An unknown Latin word is most likely a brand or model the shop does not carry.
-    else if (/^[a-z]+$/.test(word)) loose = true;
+    else {
+      unmatched.push(word);
+      // An unknown Latin word is most likely a brand or model the shop does not carry.
+      if (/^[a-z]+$/.test(word)) loose = true;
+    }
   }
   if (matches.length > 0) {
     let ids = matches.reduce((all, next) => all.filter((id) => next.includes(id)));
@@ -97,8 +103,10 @@ async function scopeOf(query: ProductQuery) {
     if (filters.length > 0 && (await prisma.product.count({ where: { AND: [...filters, named] } })) === 0) loose = true;
     else filters.push(named);
   }
+  // Colour, size or price alone must not pass for an answer about a thing the shop could not identify.
+  if (kinds.length === 0 && matches.length === 0 && unmatched.length > 0) loose = true;
 
-  return { filters, loose };
+  return { filters, loose, unmatched };
 }
 
 function conditionsOf({ colors, sizes, minPrice, maxPrice, inStock }: ProductQuery): Condition[] {
@@ -168,19 +176,19 @@ export async function searchProducts(question: string): Promise<SearchResult> {
   const query = parseQuery(question);
   await useDatabaseValues(query);
 
-  const scope = await scopeOf(query);
+  const { filters, loose, unmatched } = await scopeOf(query);
   const conditions = conditionsOf(query);
-  if (scope.filters.length === 0 && conditions.length === 0) return { exact: false, products: [] };
+  if (filters.length === 0 && conditions.length === 0) return { exact: false, products: [], unmatched };
 
   const oneVariant: Prisma.ProductWhereInput = conditions.length
     ? { variants: { some: { AND: conditions.map((c) => c.where) } } }
     : {};
-  const found = await load({ AND: [...scope.filters, oneVariant] });
-  if (found.length > 0) return { exact: !scope.loose, products: ranked(found, conditions) };
+  const found = await load({ AND: [...filters, oneVariant] });
+  if (found.length > 0) return { exact: !loose, products: ranked(found, conditions), unmatched };
 
   // Without a named product, "close" means meeting at least one condition; stock alone says nothing about it.
-  const nearest = scope.filters.length
-    ? { AND: scope.filters }
+  const nearest = filters.length
+    ? { AND: filters }
     : { variants: { some: { OR: conditions.filter((c) => !('stock' in c.where)).map((c) => c.where) } } };
-  return { exact: false, products: ranked(await load(nearest), conditions) };
+  return { exact: false, products: ranked(await load(nearest), conditions), unmatched };
 }
