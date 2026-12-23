@@ -34,6 +34,21 @@ describe('parseQuery: products', () => {
     expect(kinds[0].names).toContain('джинси');
   });
 
+  it.each([
+    ['сорочка і футболка', 'Shirts'],
+    ['сорочка, футболка', 'Shirts'],
+    ['куртка і худі', 'Outerwear'],
+    ['куртка или худи', 'Outerwear'],
+  ])('keeps both items of "%s"', (text, category) => {
+    const { kinds } = parseQuery(text);
+    expect(kinds).toHaveLength(2);
+    expect(kinds).toContainEqual(kind(category));
+  });
+
+  it('takes "куртка пуховик" for one item', () => {
+    expect(parseQuery('куртка пуховик').kinds).toHaveLength(1);
+  });
+
   it('does not take the adjective "джинсова" for jeans', () => {
     expect(parseQuery('джинсова куртка').kinds).toEqual([kind('Outerwear')]);
   });
@@ -48,6 +63,25 @@ describe('parseQuery: products', () => {
     ['бордова', ['burgundy']],
   ])('reads the colour "%s"', (text, colors) => {
     expect(parseQuery(text).colors).toEqual(colors);
+  });
+
+  it.each([
+    ['синього', ['blue', 'navy']],
+    ['синьої', ['blue', 'navy']],
+    ['синьому', ['blue', 'navy']],
+    ['синьою', ['blue', 'navy']],
+    ['синіми', ['blue', 'navy']],
+    ['синюю', ['blue', 'navy']],
+    ['синего', ['blue', 'navy']],
+    ['темно-синього', ['navy']],
+    ['чорного', ['black']],
+    ['верблюжие', ['camel']],
+  ])('reads the colour of an inflected "%s"', (text, colors) => {
+    expect(parseQuery(text).colors).toEqual(colors);
+  });
+
+  it.each(['куртка для сина', 'кросівки сину', 'чи є магазин біля метро'])('reads no colour from "%s"', (text) => {
+    expect(parseQuery(text).colors).toEqual([]);
   });
 
   it('does not take "більше" for white', () => {
@@ -100,11 +134,28 @@ describe('parseQuery: prices', () => {
     ['до 4 000', { maxPrice: 4000 }],
     ['до 2 тисяч', { maxPrice: 2000 }],
     ['до 90 грн', { maxPrice: 90 }],
+    ['дешевше за 2000', { maxPrice: 2000 }],
+    ['дешевше ніж 2000', { maxPrice: 2000 }],
+    ['дешевше, ніж 2000', { maxPrice: 2000 }],
+    ['дорожче за 2000 грн', { minPrice: 2000 }],
+    ['дорожче ніж 2000 грн', { minPrice: 2000 }],
+    ['дороже чем 2000 грн', { minPrice: 2000 }],
+    ['не дорожче ніж 2000', { maxPrice: 2000 }],
+    ['менше 1000', { maxPrice: 1000 }],
+    ['меньше 1000', { maxPrice: 1000 }],
+    ['не менее 1000', { minPrice: 1000 }],
   ])('reads "%s"', (text, price) => {
     const query = parseQuery(text);
     expect({ minPrice: query.minPrice, maxPrice: query.maxPrice }).toEqual(price);
     expect(query.sizes).toEqual([]);
   });
+
+  it.each(['до 2 тисяч', 'до 2 тыс грн', 'дешевше ніж 2000', 'дороже чем 2000', '42 розмірів', 'без размеров'])(
+    'leaves no words to match against names in "%s"',
+    (text) => {
+      expect(parseQuery(text).words).toEqual([]);
+    },
+  );
 
   it('takes "до 42" without a currency for a size, as no product costs that little', () => {
     const query = parseQuery('взуття до 42');

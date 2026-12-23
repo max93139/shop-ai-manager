@@ -24,9 +24,11 @@ const LETTER_SIZES: Record<string, string> = {
 const SIZE_WORD = /^(розмір|размер)/;
 const STOCK_WORD = /^(наявн|налич)/;
 const CURRENCY = /^(грн|гривн|гривен|uah|руб)/;
-const THOUSANDS = /^(тис|тыс)/;
-const MAX_WORDS = new Set(['до', 'дешевше', 'дешевле', 'максимум']);
+const THOUSANDS = /^(тис|тыс)(яч\p{L}*)?$/u;
+const MAX_WORDS = new Set(['до', 'дешевше', 'дешевле', 'менше', 'меньше', 'менее', 'максимум']);
 const MIN_WORDS = new Set(['від', 'от', 'дорожче', 'дороже', 'більше', 'более', 'мінімум', 'минимум']);
+/** Words that may stand between a comparison and its number: "дешевше за", "дороже чем". */
+const COMPARISON_LINKS = new Set(['за', 'ніж', 'чем']);
 /** Below this a number without a currency is never a price here; it can only be a shoe or trouser size. */
 const LOWEST_BARE_PRICE = 100;
 
@@ -36,6 +38,8 @@ function prepare(text: string): string {
   return normalize(
     text
       .toLowerCase()
+      // A listing comma separates two items like "і"; the one in "дешевше, ніж" does not.
+      .replace(/,(?!\d|\s*(?:ніж|чем))/g, ' і ')
       .replace(/ё/g, 'е')
       .replace(/₴/g, ' грн ')
       .replace(/(?<!\d)(\d{1,3})[ \u00a0](?=000(?!\d)|500(?!\d))/g, '$1')
@@ -45,9 +49,10 @@ function prepare(text: string): string {
 }
 
 function boundBefore(tokens: string[], i: number): 'min' | 'max' | undefined {
-  const word = tokens[i - 1];
+  const at = COMPARISON_LINKS.has(tokens[i - 1]) ? i - 2 : i - 1;
+  const word = tokens[at];
   const bound = MAX_WORDS.has(word) ? 'max' : MIN_WORDS.has(word) ? 'min' : undefined;
-  if (!bound || tokens[i - 2] !== 'не') return bound;
+  if (!bound || tokens[at - 1] !== 'не') return bound;
   return bound === 'max' ? 'min' : 'max';
 }
 
@@ -88,6 +93,7 @@ export function parseQuery(text: string): ProductQuery {
   }
   const tokens = prepared.split(/\s+/).filter(Boolean);
 
+  const kinds: { at: number; kind: ProductKind }[] = [];
   tokens.forEach((token, i) => {
     if (/^\d/.test(token)) return readNumber(tokens, i, query);
 
@@ -102,15 +108,26 @@ export function parseQuery(text: string): ProductQuery {
     }
 
     const kind = KINDS.find((k) => k.pattern.test(token));
-    if (kind) return void query.kinds.push({ categories: kind.categories, names: kind.names });
+    if (kind) return void kinds.push({ at: i, kind: { categories: kind.categories, names: kind.names } });
 
-    if (token.length >= 3 && !STOP_WORDS.has(token) && !CURRENCY.test(token) && !MAX_WORDS.has(token) && !MIN_WORDS.has(token)) {
+    if (token.length >= 3 && !STOP_WORDS.has(token) && !CURRENCY.test(token) && !MAX_WORDS.has(token) && !MIN_WORDS.has(token) && !THOUSANDS.test(token) && !SIZE_WORD.test(token)) {
       query.words.push(token);
     }
   });
 
-  const specific = new Set(query.kinds.filter((k) => k.names.length > 0).flatMap((k) => k.categories));
-  query.kinds = query.kinds.filter((k) => k.names.length > 0 || !k.categories.some((c) => specific.has(c)));
+  // A general word right next to a specific one of its category names the same item: "куртка пуховик".
+  query.kinds = kinds
+    .filter(
+      ({ at, kind }) =>
+        kind.names.length > 0 ||
+        !kinds.some(
+          (other) =>
+            Math.abs(other.at - at) === 1 &&
+            other.kind.names.length > 0 &&
+            other.kind.categories.some((c) => kind.categories.includes(c)),
+        ),
+    )
+    .map(({ kind }) => kind);
   query.colors = [...new Set(query.colors)];
   query.sizes = [...new Set(query.sizes)];
   return query;

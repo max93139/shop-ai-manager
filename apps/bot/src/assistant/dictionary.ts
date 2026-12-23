@@ -1,15 +1,22 @@
 /** Ukrainian, Russian and English words for what the catalogue stores as free, mostly English text. */
 
-/** Adjective endings, so that "біл" matches "біла" but not "більше". */
-const ENDING = '(ий|ій|а|я|е|є|і|у|ю|ої|ого|ому|им|ім|ою|их|іх|ими|ый|ая|яя|ое|ее|ые|ие|ой|ей|ую|юю|ым|ыми|ых|его|ему)';
+/** Adjective endings of hard stems, so that "біл" matches "біла" but not "біля" or "більше". */
+const HARD = '(ий|ій|а|е|і|у|ої|ого|ому|ом|им|ім|ою|их|іх|ими|ый|ая|ое|ые|ие|ой|ей|ую|ым|ыми|ых)';
+/** Endings of the soft stem "син", so that it does not match "сина" or "сину" (a son). */
+const SOFT = '(ій|я|є|і|ю|ьої|ього|ьому|ьою|ім|іх|іми|ий|яя|ее|ие|ей|юю|им|их|ими|его|ему|ем)';
 
-const colour = (stems: string, ...values: string[]) => ({ pattern: new RegExp(`^(${stems})${ENDING}$`), values });
+const adjective = (ending: string, stems: string, values: string[]) => ({
+  pattern: new RegExp(`^(${stems})${ending}$`),
+  values,
+});
+const colour = (stems: string, ...values: string[]) => adjective(HARD, stems, values);
+const softColour = (stems: string, ...values: string[]) => adjective(SOFT, stems, values);
 
 /** Lowercase colour names as the database may hold them; "Wite" is a typo that exists there. */
 export const COLOURS = [
   colour('чорн|черн', 'black'),
   colour('біл|бел', 'white', 'wite'),
-  colour('син', 'blue', 'navy'),
+  softColour('син', 'blue', 'navy'),
   colour('блакитн|голуб', 'blue'),
   colour('оливков', 'olive'),
   colour('зелен', 'green'),
@@ -65,7 +72,7 @@ export const KINDS: KindRule[] = [
 export const STOP_WORDS = new Set(
   (
     'що чи як яка який яке які для мені мене нас вас вам або будь ласка можна хочу треба потрібен потрібна потрібні ' +
-    'шукаю покажіть покажи порадьте щось якісь цей під без про при темно світло колір кольору кольором ' +
+    'ніж чем шукаю покажіть покажи порадьте щось якісь цей під без про при темно світло колір кольору кольором ' +
     'что как какая какой какие или мне меня нам это эти хочу нужно нужен нужна нужны ищу покажите посоветуйте ' +
     'пожалуйста есть цвет цвета цветом светло привіт привет добрий добрый день вечір вечер доброго дякую спасибо ' +
     'скільки сколько коштує коштують стоит стоят ціна цена цін магазин магазині магазине товар товари товары ' +
