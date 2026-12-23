@@ -125,6 +125,13 @@ describe('searchProducts', () => {
     expect(await search(question)).toEqual({ exact: false, names });
   });
 
+  it('keeps the asked kind when its words only meet on a product outside it', async () => {
+    await addProduct('Outerwear', 'Куртка Nike', [['Black', 'M', 3000, 1]]);
+    await addProduct('Outerwear', 'Куртка Air', [['Black', 'M', 3000, 1]]);
+
+    expect(await search('куртка nike air')).toEqual({ exact: false, names: ['Куртка Air', 'Куртка Nike'] });
+  });
+
   it.each(['бомбер і парка', 'чим відрізняється бомбер від парки'])('returns both items of "%s"', async (question) => {
     await addProduct('Outerwear', 'Бомбер Alpha', [['Black', 'M', 3000, 1]]);
 

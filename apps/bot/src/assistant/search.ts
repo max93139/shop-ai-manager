@@ -95,10 +95,16 @@ async function scopeOf(query: ProductQuery) {
       unmatched.push(word);
       // An unknown Latin word is most likely a brand or model the shop does not carry.
       if (/^[a-z]+$/.test(word)) loose = true;
-    } else if (kinds.length > 0 && (await prisma.product.count({ where: { AND: [...filters, { id: { in: ids } }] } })) === 0) {
-      ids.forEach((id) => outside.add(id));
-    } else {
+    } else if (kinds.length === 0) {
       matches.push(ids);
+    } else {
+      // Only matches of the asked kinds may narrow them: words meeting on another product would leave nothing.
+      const inside = await prisma.product.findMany({
+        where: { AND: [...filters, { id: { in: ids } }] },
+        select: { id: true },
+      });
+      if (inside.length > 0) matches.push(inside.map((product) => product.id));
+      else ids.forEach((id) => outside.add(id));
     }
   }
   if (matches.length > 0) {
