@@ -1,4 +1,4 @@
-import { Bot, session, Context, SessionFlavor, Keyboard, InlineKeyboard, InputFile } from 'grammy';
+import { Bot, Context, SessionFlavor, Keyboard, InlineKeyboard, InputFile } from 'grammy';
 import dotenv from 'dotenv';
 import path from 'path';
 import { brandOf, getStoreSettings, prisma } from '@shop-ai/database';
@@ -7,7 +7,11 @@ import { createPrismaSessionStorage } from './session-storage';
 import { createMonobankInvoice } from './monobank';
 import { plainMarkdown, productCaption } from './product-caption';
 import { createAssistant } from './assistant';
+import { useChatSession } from './chat-session';
+import { launchBot } from './launch';
 import { inLockOrder } from './lock-order';
+import { logBotError } from './log-bot-error';
+import { stopOnSignals } from './shutdown';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
@@ -59,16 +63,15 @@ const bot = new Bot<MyContext>(token);
 const assistant = createAssistant<MyContext>(showMyOrders);
 
 // Session Middleware (PostgreSQL / Prisma Persistent Storage)
-bot.use(
-  session({
-    initial: (): SessionData => ({
-      cart: [],
-      checkoutStep: 'IDLE',
-      checkoutData: {},
-    }),
-    storage: createPrismaSessionStorage<SessionData>(),
+useChatSession<SessionData, MyContext>(bot, {
+  initial: () => ({
+    cart: [],
+    checkoutStep: 'IDLE',
+    checkoutData: {},
   }),
-);
+  storage: createPrismaSessionStorage<SessionData>(),
+});
+bot.catch(logBotError);
 
 // Helper: Main Menu Keyboard
 function getMainMenuKeyboard() {
@@ -1375,7 +1378,9 @@ async function showMyOrders(ctx: MyContext) {
 // Launch Bot
 if (token) {
   console.log('🤖 Telegram Store Bot process started...');
-  bot.start().catch((err) => {
+  const handle = launchBot(bot);
+  handle.finished.catch((err) => {
     console.error('Failed to start Telegram Bot:', err);
   });
+  stopOnSignals(handle, () => prisma.$disconnect());
 }
