@@ -4,6 +4,8 @@ import { descriptionOf } from '../product-caption';
 import { ProductKind, ProductQuery, parseQuery } from './query';
 
 const MAX_PRODUCTS = 8;
+/** Places kept for products named outside the asked kinds when both sets are long. */
+const OUTSIDE_PLACES = 4;
 /** Lowest pg_trgm word similarity between a customer's word and a product's name or brand. */
 const NAME_THRESHOLD = 0.5;
 
@@ -75,21 +77,28 @@ async function kindFilter({ categories, names }: ProductKind) {
   return { where: loose ? categoryIn(categories) : where, loose };
 }
 
-/** Products the question is about, before colour, size, price and stock. */
+/**
+ * Products the question is about, before colour, size, price and stock: `filters` for what was asked and
+ * `outside` for products that words name beyond the asked kinds.
+ */
 async function scopeOf(query: ProductQuery) {
   const kinds = await Promise.all(query.kinds.map(kindFilter));
   let loose = kinds.some((kind) => kind.loose);
   const filters: Prisma.ProductWhereInput[] = kinds.length ? [{ OR: kinds.map((kind) => kind.where) }] : [];
 
   const matches: string[][] = [];
+  const outside = new Set<string>();
   const unmatched: string[] = [];
   for (const word of new Set(query.words)) {
     const ids = await idsByName([word]);
-    if (ids.length > 0) matches.push(ids);
-    else {
+    if (ids.length === 0) {
       unmatched.push(word);
       // An unknown Latin word is most likely a brand or model the shop does not carry.
       if (/^[a-z]+$/.test(word)) loose = true;
+    } else if (kinds.length > 0 && (await prisma.product.count({ where: { AND: [...filters, { id: { in: ids } }] } })) === 0) {
+      ids.forEach((id) => outside.add(id));
+    } else {
+      matches.push(ids);
     }
   }
   if (matches.length > 0) {
@@ -98,15 +107,13 @@ async function scopeOf(query: ProductQuery) {
       ids = [...new Set(matches.flat())];
       loose = true;
     }
-    const named: Prisma.ProductWhereInput = { id: { in: ids } };
-    // Words that name only products of another kind must not leave the asked kind with nothing.
-    if (filters.length > 0 && (await prisma.product.count({ where: { AND: [...filters, named] } })) === 0) loose = true;
-    else filters.push(named);
+    filters.push({ id: { in: ids } });
   }
+  if (outside.size > 0) loose = true;
   // Colour, size or price alone must not pass for an answer about a thing the shop could not identify.
   if (kinds.length === 0 && matches.length === 0 && unmatched.length > 0) loose = true;
 
-  return { filters, loose, unmatched };
+  return { filters, outside: [...outside], loose, unmatched };
 }
 
 function conditionsOf({ colors, sizes, minPrice, maxPrice, inStock }: ProductQuery): Condition[] {
@@ -163,32 +170,40 @@ function ranked(products: FoundProduct[], conditions: Condition[]): FoundProduct
         a.product.name.localeCompare(b.product.name, 'uk') ||
         a.product.id.localeCompare(b.product.id),
     )
-    .slice(0, MAX_PRODUCTS)
     .map(({ product }) => product);
 }
 
-/**
- * Products for a customer's question. Colour, size, price and stock must hold for one variant; when nothing
- * does, the closest products of the same scope are returned as not exact. A question that names nothing about a
- * product gets none.
- */
-export async function searchProducts(question: string): Promise<SearchResult> {
-  const query = parseQuery(question);
-  await useDatabaseValues(query);
-
-  const { filters, loose, unmatched } = await scopeOf(query);
-  const conditions = conditionsOf(query);
-  if (filters.length === 0 && conditions.length === 0) return { exact: false, products: [], unmatched };
-
+/** Products of the scope that meet the conditions in one variant; when none does, the closest ones. */
+async function pick(filters: Prisma.ProductWhereInput[], conditions: Condition[]) {
   const oneVariant: Prisma.ProductWhereInput = conditions.length
     ? { variants: { some: { AND: conditions.map((c) => c.where) } } }
     : {};
   const found = await load({ AND: [...filters, oneVariant] });
-  if (found.length > 0) return { exact: !loose, products: ranked(found, conditions), unmatched };
+  if (found.length > 0) return { met: true, products: ranked(found, conditions) };
 
   // Without a named product, "close" means meeting at least one condition; stock alone says nothing about it.
   const nearest = filters.length
     ? { AND: filters }
     : { variants: { some: { OR: conditions.filter((c) => !('stock' in c.where)).map((c) => c.where) } } };
-  return { exact: false, products: ranked(await load(nearest), conditions), unmatched };
+  return { met: false, products: ranked(await load(nearest), conditions) };
+}
+
+/**
+ * Products for a customer's question. Colour, size, price and stock must hold for one variant; when nothing
+ * does, the closest products of the same scope are returned as not exact. Products named outside the asked kinds
+ * follow them. A question that names nothing about a product gets none.
+ */
+export async function searchProducts(question: string): Promise<SearchResult> {
+  const query = parseQuery(question);
+  await useDatabaseValues(query);
+
+  const { filters, outside, loose, unmatched } = await scopeOf(query);
+  const conditions = conditionsOf(query);
+  if (filters.length === 0 && conditions.length === 0) return { exact: false, products: [], unmatched };
+
+  const asked = await pick(filters, conditions);
+  const others = outside.length ? (await pick([{ id: { in: outside } }], conditions)).products : [];
+  const room = Math.max(MAX_PRODUCTS - others.length, MAX_PRODUCTS - OUTSIDE_PLACES);
+  const products = [...asked.products.slice(0, room), ...others].slice(0, MAX_PRODUCTS);
+  return { exact: asked.met && !loose, products, unmatched };
 }

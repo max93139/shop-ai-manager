@@ -118,11 +118,26 @@ describe('searchProducts', () => {
   });
 
   it.each([
-    ['кросівки timberland', ['Кросівки Nike Air']],
-    ['кросівки sport', ['Кросівки Nike Air']],
-    ['черевики winter', ['Черевики Classic']],
-  ])('offers the asked kind when a word of "%s" names another product', async (question, names) => {
+    ['кросівки timberland', ['Кросівки Nike Air', 'Черевики Classic']],
+    ['кросівки sport', ['Кросівки Nike Air', 'Кепка Sport']],
+    ['черевики winter', ['Черевики Classic', 'Парка Winter']],
+  ])('returns the asked kind, then the product a word of "%s" names', async (question, names) => {
     expect(await search(question)).toEqual({ exact: false, names });
+  });
+
+  it.each(['бомбер і парка', 'чим відрізняється бомбер від парки'])('returns both items of "%s"', async (question) => {
+    await addProduct('Outerwear', 'Бомбер Alpha', [['Black', 'M', 3000, 1]]);
+
+    expect(await search(question)).toEqual({ exact: false, names: ['Парка Winter', 'Бомбер Alpha'] });
+  });
+
+  it('keeps room for the second set when the asked kind fills the limit', async () => {
+    for (let i = 0; i < 10; i++) await addProduct('Footwear', `Кросівки ${i}`, [['Black', '42', 1000, 1]]);
+
+    const { names } = await search('кросівки sport');
+
+    expect(names).toHaveLength(8);
+    expect(names[7]).toBe('Кепка Sport');
   });
 
   it.each([
