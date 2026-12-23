@@ -6,6 +6,7 @@ import { searchNpSettlements, getNpWarehouses } from './nova-poshta';
 import { createPrismaSessionStorage } from './session-storage';
 import { createMonobankInvoice } from './monobank';
 import { plainMarkdown, productCaption } from './product-caption';
+import { createAssistant } from './assistant';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
@@ -54,6 +55,7 @@ export interface SessionData {
 export type MyContext = Context & SessionFlavor<SessionData>;
 
 const bot = new Bot<MyContext>(token);
+const assistant = createAssistant<MyContext>(showMyOrders);
 
 // Session Middleware (PostgreSQL / Prisma Persistent Storage)
 bot.use(
@@ -248,7 +250,10 @@ bot.hears(['ℹ️ Допомога', '/help'], async (ctx) => {
     await helpText(),
     { parse_mode: 'Markdown', reply_markup: getMainMenuKeyboard() },
   );
+  await assistant.sendTopics(ctx);
 });
+
+bot.callbackQuery(/^faq_(.+)$/, (ctx) => assistant.answerTopic(ctx, ctx.match[1]));
 
 bot.callbackQuery('cat_list', async (ctx) => {
   await ctx.answerCallbackQuery();
@@ -790,10 +795,11 @@ bot.on('message:text', async (ctx) => {
       return showMyOrders(ctx);
     }
     if (['ℹ️ Допомога', '/help'].includes(text)) {
-      return ctx.reply(
+      await ctx.reply(
         await helpText(),
         { parse_mode: 'Markdown', reply_markup: getMainMenuKeyboard() },
       );
+      return assistant.sendTopics(ctx);
     }
     return;
   }
@@ -946,6 +952,8 @@ bot.on('message:text', async (ctx) => {
     await sendOrderConfirmation(ctx);
     return;
   }
+
+  if (step === 'IDLE') await assistant.handleText(ctx);
 });
 
 bot.callbackQuery(/^np_c_(\d+)$/, async (ctx) => {

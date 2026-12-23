@@ -1,10 +1,12 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pg_trgm]
 }
 
 enum Role {
@@ -165,4 +167,20 @@ model Session {
   updatedAt DateTime @updatedAt
 
   @@map("sessions")
+}
+
+/// A ready answer the bot gives without a model. `question` and `phrases` are what customers may type;
+/// they are compared with pg_trgm `similarity()`, so the extension must exist (declared in the datasource).
+model FaqEntry {
+  id        String   @id @default(uuid())
+  /// Stable key of the built-in entries; the bot's topic buttons use it (`faq_<slug>`).
+  slug      String?  @unique
+  question  String
+  phrases   String[]
+  answer    String   @db.Text
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("faq_entries")
 }
