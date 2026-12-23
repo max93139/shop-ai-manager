@@ -42,6 +42,7 @@ pnpm install
 cp .env.example .env        # заповніть змінні
 docker compose up -d postgres
 pnpm db:generate && pnpm db:push
+pnpm db:seed:faq            # готові відповіді бота; змінені менеджером не перезаписує
 pnpm dev                    # api :4000, admin :3001, bot
 ```
 
@@ -70,7 +71,7 @@ pnpm build
 TEST_DATABASE_URL=postgresql://user:password@localhost:5433/shop_ai_test pnpm test:e2e
 ```
 
-E2E-тести піднімають справжній Nest-застосунок і працюють з окремою базою, яку очищають, тому в її назві має бути `test`. Telegram, Нова Пошта й Monobank у тестах замінено заглушками. CI (`.github/workflows/ci.yml`) запускає ці самі перевірки.
+E2E-тести піднімають справжній Nest-застосунок і працюють з окремою базою, яку очищають, тому в її назві має бути `test`. Тести бота (готові відповіді на `pg_trgm`) беруть ту саму адресу з дописаним `_bot` в назві бази (`shop_ai_test_bot`), бо turbo запускає обидва набори паралельно; базу створює `db push`. Telegram, Нова Пошта й Monobank у тестах замінено заглушками. CI (`.github/workflows/ci.yml`) запускає ці самі перевірки.
 
 ## Розгортання
 
