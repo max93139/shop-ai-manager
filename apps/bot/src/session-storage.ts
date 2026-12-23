@@ -1,19 +1,18 @@
 import { StorageAdapter } from 'grammy';
 import { prisma } from '@shop-ai/database';
+import { describeError } from './bot-error';
 
 export function createPrismaSessionStorage<T>(): StorageAdapter<T> {
   return {
+    /** Lets a database error through: an empty session returned here would be saved over the customer's cart. */
     async read(key: string): Promise<T | undefined> {
+      const record = await prisma.session.findUnique({ where: { key } });
+      if (!record || !record.value) return undefined;
       try {
-        const record = await prisma.session.findUnique({
-          where: { key },
-        });
-        if (!record || !record.value) {
-          return undefined;
-        }
         return JSON.parse(record.value) as T;
-      } catch (err) {
-        console.error(`Error reading session for key "${key}":`, err);
+      } catch {
+        // Retrying cannot repair the value, so the customer gets a new session instead of an error on every update.
+        console.error('A stored session is not valid JSON and is replaced with a new one');
         return undefined;
       }
     },
@@ -27,7 +26,7 @@ export function createPrismaSessionStorage<T>(): StorageAdapter<T> {
           create: { key, value: serialized },
         });
       } catch (err) {
-        console.error(`Error writing session for key "${key}":`, err);
+        console.error('Error writing a session:', describeError(err));
       }
     },
 

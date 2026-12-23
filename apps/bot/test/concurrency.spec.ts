@@ -1,6 +1,6 @@
 import { Bot, Context, GrammyError, HttpError, MemorySessionStorage, SessionFlavor } from 'grammy';
 import { BotHandle, launchBot } from '../src/launch';
-import { logBotError } from '../src/log-bot-error';
+import { handleBotError } from '../src/bot-error';
 import { useChatSession } from '../src/chat-session';
 
 interface TestSession {
@@ -108,7 +108,7 @@ describe('update processing', () => {
   it('keeps handling updates after a handler throws', async () => {
     const handled: string[] = [];
     const { bot } = createTestBot([textUpdate(1, 100, 'broken'), textUpdate(2, 100, 'ok'), textUpdate(3, 200, 'ok')]);
-    bot.catch(logBotError);
+    bot.catch(handleBotError);
     bot.on('message:text', (ctx) => {
       if (ctx.message.text === 'broken') throw new Error('handler failed');
       handled.push(`${ctx.chat.id}:${ctx.message.text}`);
@@ -182,10 +182,10 @@ describe('launchBot', () => {
   });
 });
 
-describe('logBotError', () => {
+describe('handleBotError', () => {
   it('logs neither the message text, the request payload nor the text of an unknown error', async () => {
     const { bot } = createTestBot([textUpdate(1, 100, 'broken'), textUpdate(2, 200, 'rejected')]);
-    bot.catch(logBotError);
+    bot.catch(handleBotError);
     bot.on('message:text', (ctx) => {
       if (ctx.message.text === 'broken') throw new Error('invalid value: +380501112233');
       const reason = { ok: false as const, error_code: 400, description: 'Bad Request: chat not found' };

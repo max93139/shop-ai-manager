@@ -10,7 +10,7 @@ import { createAssistant } from './assistant';
 import { useChatSession } from './chat-session';
 import { launchBot } from './launch';
 import { inLockOrder } from './lock-order';
-import { logBotError } from './log-bot-error';
+import { handleBotError } from './bot-error';
 import { stopOnSignals } from './shutdown';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -71,7 +71,7 @@ useChatSession<SessionData, MyContext>(bot, {
   }),
   storage: createPrismaSessionStorage<SessionData>(),
 });
-bot.catch(logBotError);
+bot.catch(handleBotError);
 
 // Helper: Main Menu Keyboard
 function getMainMenuKeyboard() {
