@@ -24,3 +24,5 @@ export function brandOf(product: { brand?: string | null; description?: string |
   const legacy = product.description?.match(/Brand:\s*(.+)/i);
   return legacy ? legacy[1].trim() : '';
 }
+
+export * from './faq-defaults';

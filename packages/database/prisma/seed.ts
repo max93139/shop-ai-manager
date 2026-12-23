@@ -1,5 +1,6 @@
 import { PrismaClient, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { seedFaq } from '../src/faq-defaults';
 
 import dotenv from 'dotenv';
 import path from 'path';
@@ -32,6 +33,9 @@ async function main() {
   });
 
   console.log('✅ Successfully seeded database with user:', user.email);
+
+  await seedFaq(prisma);
+  console.log('✅ Default FAQ entries are in place');
 }
 
 main()
