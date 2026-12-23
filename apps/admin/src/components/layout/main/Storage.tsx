@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { toCompressedDataUrl } from '@/utils/images';
-import { StorageHeader, CreateProductForm } from './mainComponents/storage';
+import { StorageHeader, ProductForm } from './mainComponents/storage';
 
 export default function Storage() {
   const [isCreating, setIsCreating] = useState<boolean>(false);
@@ -87,6 +87,7 @@ export default function Storage() {
         name: formData.name,
         category: formData.category,
         brand: formData.brand,
+        description: formData.description,
         price: formData.price,
         selectedSizes: formData.selectedSizes,
         selectedColors: formData.selectedColors,
@@ -123,7 +124,7 @@ export default function Storage() {
   };
 
   if (isCreating) {
-    return <CreateProductForm onBack={handleBackFromCreate} onSave={handleSaveProduct} />;
+    return <ProductForm onBack={handleBackFromCreate} onSave={handleSaveProduct} />;
   }
 
   return (

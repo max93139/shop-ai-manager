@@ -3,11 +3,15 @@
 import React, { useState, useRef, useEffect } from 'react';
 import AddColorModal from './AddColorModal';
 import { useTranslation } from '@/hooks/useTranslation';
-
-export interface ColorOption {
-  name: string;
-  hex: string;
-}
+import {
+  SIZE_PRESETS,
+  isGap,
+  newProductStock,
+  stockKey,
+  stockSizes,
+  type ColorOption,
+  type ProductFormState,
+} from '@/utils/productForm';
 
 export interface VariantBuilderProps {
   productType: string;
@@ -17,6 +21,8 @@ export interface VariantBuilderProps {
   colors: ColorOption[];
   selectedColors: string[];
   sizeStocks: Record<string, number>;
+  /** State of the loaded product when it is edited; missing combinations are then shown as such. */
+  original?: ProductFormState;
   onProductTypeChange: (typeKey: string) => void;
   onSizeModeChange: (modeKey: string) => void;
   onSelectedSizesChange: (sizes: string[] | ((prev: string[]) => string[])) => void;
@@ -28,12 +34,7 @@ export interface VariantBuilderProps {
   ) => void;
 }
 
-const SIZE_PRESETS: Record<string, string[]> = {
-  clothing: ['XS', 'S', 'M', 'L', 'XL', 'XXL'],
-  shoe: ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45', '46'],
-  onesize: ['One size'],
-  custom: [],
-};
+const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export default function VariantBuilder({
   productType,
@@ -43,6 +44,7 @@ export default function VariantBuilder({
   colors,
   selectedColors,
   sizeStocks,
+  original,
   onProductTypeChange,
   onSizeModeChange,
   onSelectedSizesChange,
@@ -126,9 +128,10 @@ export default function VariantBuilder({
   };
 
   const handleAddCustomSize = () => {
-    const trimmed = newSizeInput.trim();
-    if (!trimmed) return;
-    if (!customSizes.includes(trimmed)) {
+    const typed = newSizeInput.trim();
+    if (!typed) return;
+    const trimmed = [...allSizesList, ...(original?.selectedSizes ?? [])].find((s) => sameName(s, typed)) ?? typed;
+    if (!allSizesList.includes(trimmed)) {
       onCustomSizesChange((prev) => [...prev, trimmed]);
     }
     if (!selectedSizes.includes(trimmed)) {
@@ -152,8 +155,10 @@ export default function VariantBuilder({
     });
   };
 
-  const handleAddColorFromModal = (newColor: ColorOption) => {
-    if (!colors.some((c) => c.name.toLowerCase() === newColor.name.toLowerCase())) {
+  const handleAddColorFromModal = (added: ColorOption) => {
+    const known = [...colors, ...(original?.colors ?? [])].find((c) => sameName(c.name, added.name));
+    const newColor = known ?? added;
+    if (!colors.some((c) => c.name === newColor.name)) {
       onColorsChange((prev) => [...prev, newColor]);
     }
     if (!selectedColors.includes(newColor.name)) {
@@ -168,12 +173,16 @@ export default function VariantBuilder({
 
   // Helper to read stock value for a size (and optional color)
   const getStockForSize = (size: string, colorName?: string): number => {
-    if (colorName) {
-      const variantKey = `${colorName}:::${size}`;
-      if (variantKey in sizeStocks) return sizeStocks[variantKey];
-      return selectedColors.length <= 1 ? (sizeStocks[size] ?? 0) : 0;
-    }
-    return sizeStocks[size] ?? 0;
+    if (original && colorName) return sizeStocks[stockKey(colorName, size)] ?? 0;
+    return newProductStock({ selectedColors, sizeStocks }, size, colorName);
+  };
+
+  /** When editing, 0 is a real stock and a dash is a combination that will not be created. */
+  const stockInputProps = (size: string, colorName?: string) => {
+    const stock = getStockForSize(size, colorName);
+    const isKnownZero = original && colorName && stockKey(colorName, size) in sizeStocks;
+    const isMissing = original && (!colorName || isGap(original, sizeStocks, colorName, size));
+    return { value: stock === 0 && !isKnownZero ? '' : stock, placeholder: isMissing ? '—' : '0' };
   };
 
   // Stock Change Handler
@@ -184,7 +193,8 @@ export default function VariantBuilder({
     onSizeStocksChange((prev) => {
       const updated = { ...prev };
       if (colorName) {
-        updated[`${colorName}:::${size}`] = num;
+        updated[stockKey(colorName, size)] = num;
+        if (original && value === '') delete updated[stockKey(colorName, size)];
         const colorsList = selectedColors.length > 0 ? selectedColors : [colorName];
         const aggregatedStock = colorsList.reduce((sum, c) => {
           const key = `${c}:::${size}`;
@@ -201,6 +211,7 @@ export default function VariantBuilder({
   // Bulk Apply Stock to all selected sizes
   const handleApplyBulkStock = () => {
     const parsed = parseInt(bulkStockInput, 10);
+    if (original && isNaN(parsed)) return;
     const num = isNaN(parsed) ? 0 : Math.max(0, parsed);
 
     onSizeStocksChange((prev) => {
@@ -228,9 +239,9 @@ export default function VariantBuilder({
 
   // Calculate Total Stock Sum
   const effectiveColors = selectedColors.length > 0 ? selectedColors : ['Standard'];
-  const effectiveSizes = selectedSizes.length > 0 ? selectedSizes : (sizeMode === 'onesize' ? ['One size'] : []);
+  const effectiveSizes = stockSizes({ sizeMode, selectedSizes });
 
-  const totalStockSum = selectedColors.length > 1
+  const totalStockSum = selectedColors.length > 0
     ? effectiveColors.reduce((acc, col) => {
         return acc + effectiveSizes.reduce((sAcc, sz) => sAcc + getStockForSize(sz, col), 0);
       }, 0)
@@ -512,7 +523,6 @@ export default function VariantBuilder({
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
                     {effectiveSizes.map((sz) => {
-                      const stockVal = getStockForSize(sz, colorName);
                       return (
                         <div
                           key={sz}
@@ -525,8 +535,7 @@ export default function VariantBuilder({
                             <input
                               type="number"
                               min="0"
-                              value={stockVal === 0 ? '' : stockVal}
-                              placeholder="0"
+                              {...stockInputProps(sz, colorName)}
                               onFocus={(e) => e.target.select()}
                               onChange={(e) =>
                                 handleStockValueChange(sz, e.target.value, colorName)
@@ -550,7 +559,6 @@ export default function VariantBuilder({
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
             {effectiveSizes.map((sz) => {
               const primaryColor = selectedColors[0];
-              const stockVal = getStockForSize(sz, primaryColor);
 
               return (
                 <div
@@ -565,8 +573,7 @@ export default function VariantBuilder({
                     <input
                       type="number"
                       min="0"
-                      value={stockVal === 0 ? '' : stockVal}
-                      placeholder="0"
+                      {...stockInputProps(sz, primaryColor)}
                       onFocus={(e) => e.target.select()}
                       onChange={(e) =>
                         handleStockValueChange(sz, e.target.value, primaryColor)

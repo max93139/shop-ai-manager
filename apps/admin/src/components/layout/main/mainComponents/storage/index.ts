@@ -1,4 +1,6 @@
 import StorageHeader from './StorageHeader';
-import CreateProductForm from './CreateProductForm';
+import ProductForm, { type SaveError } from './ProductForm';
+import EditProductPanel from './EditProductPanel';
 
-export { StorageHeader, CreateProductForm };
+export { StorageHeader, ProductForm, EditProductPanel };
+export type { SaveError };
