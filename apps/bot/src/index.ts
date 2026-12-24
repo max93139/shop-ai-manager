@@ -10,7 +10,8 @@ import { createAssistant } from './assistant';
 import { useChatSession } from './chat-session';
 import { launchBot } from './launch';
 import { inLockOrder } from './lock-order';
-import { handleBotError } from './bot-error';
+import { describeError, handleBotError } from './bot-error';
+import { sendStaffMessage } from './staff-message';
 import { stopOnSignals } from './shutdown';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -233,7 +234,7 @@ async function showCategoryList(ctx: MyContext) {
       await ctx.reply(text, { parse_mode: 'Markdown', reply_markup: keyboard });
     }
   } catch (err) {
-    console.error('Catalog categories error:', err);
+    console.error('Catalog categories error:', describeError(err));
     await ctx.reply('Помилка завантаження каталогу. Спробуйте пізніше.');
   }
 }
@@ -320,7 +321,7 @@ bot.callbackQuery(/^cat_sel_(.+)$/, async (ctx) => {
       }
     }
   } catch (err) {
-    console.error('Error fetching products for category:', err);
+    console.error('Error fetching products for category:', describeError(err));
     await ctx.reply('Помилка завантаження товарів.');
   }
 });
@@ -404,7 +405,7 @@ async function showProductDetails(ctx: MyContext, productId: string) {
       await ctx.reply(caption, { parse_mode: 'Markdown', reply_markup: keyboard });
     }
   } catch (err) {
-    console.error('Error showing product details:', err);
+    console.error('Error showing product details:', describeError(err));
     await ctx.reply('Помилка відображення товару.');
   }
 }
@@ -482,7 +483,7 @@ bot.callbackQuery(/^prod_col_(.+)[:]{3}(.+)$/, async (ctx) => {
       }
     }
   } catch (err) {
-    console.error('Error showing size options:', err);
+    console.error('Error showing size options:', describeError(err));
     await ctx.reply('Помилка вибору розміру.');
   }
 });
@@ -576,7 +577,7 @@ bot.callbackQuery(/^var_card_(.+)$/, async (ctx) => {
       }
     }
   } catch (err) {
-    console.error('Error showing variant card:', err);
+    console.error('Error showing variant card:', describeError(err));
     await ctx.reply('Помилка відкриття картки товару.');
   }
 });
@@ -903,7 +904,7 @@ bot.on('message:text', async (ctx) => {
         );
       }
     } catch (err) {
-      console.error('Error querying Nova Poshta settlements:', err);
+      console.error('Error querying Nova Poshta settlements:', describeError(err));
     }
 
     ctx.session.checkoutData.city = text;
@@ -946,7 +947,7 @@ bot.on('message:text', async (ctx) => {
           );
         }
       } catch (err) {
-        console.error('Error querying Nova Poshta warehouses:', err);
+        console.error('Error querying Nova Poshta warehouses:', describeError(err));
       }
     }
 
@@ -1276,7 +1277,7 @@ bot.callbackQuery('confirm_order_final', async (ctx) => {
       );
     }
   } catch (err) {
-    console.error('Error creating order from Telegram Bot:', err);
+    console.error('Error creating order from Telegram Bot:', describeError(err));
     await ctx.reply('Помилка під час оформлення замовлення. Спробуйте пізніше.');
   }
 });
@@ -1309,16 +1310,12 @@ async function helpText() {
   );
 }
 
-/** Sends a plain-text message to the staff chat; a failure is logged and never breaks checkout. */
+/** Sends to the chat from the settings or the environment; does nothing without one. */
 async function notifyManagers(text: string) {
   const settings = await getStoreSettings().catch(() => null);
   const chatId = settings?.managerChatId || process.env.TELEGRAM_MANAGER_CHAT_ID?.trim();
   if (!chatId) return;
-  try {
-    await bot.api.sendMessage(chatId, text);
-  } catch (err) {
-    console.error('Failed to notify the manager chat:', err);
-  }
+  await sendStaffMessage(bot.api, chatId, text);
 }
 
 // 📦 My Orders View
@@ -1380,7 +1377,7 @@ if (token) {
   console.log('🤖 Telegram Store Bot process started...');
   const handle = launchBot(bot);
   handle.finished.catch((err) => {
-    console.error('Failed to start Telegram Bot:', err);
+    console.error('Failed to start Telegram Bot:', describeError(err));
   });
   stopOnSignals(handle, () => prisma.$disconnect());
 }

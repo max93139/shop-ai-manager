@@ -1,4 +1,5 @@
 import type { BotHandle } from './launch';
+import { describeError } from './bot-error';
 
 const CLEANUP_MS = 1000;
 
@@ -16,7 +17,7 @@ export function stopOnSignals(handle: BotHandle, cleanup: () => Promise<void>): 
       await handle.stop();
       await Promise.race([cleanup(), new Promise((resolve) => setTimeout(resolve, CLEANUP_MS))]);
     } catch (err) {
-      console.error('Failed to stop the bot cleanly:', err);
+      console.error('Failed to stop the bot cleanly:', describeError(err));
     }
     process.exit(0);
   };

@@ -1,4 +1,5 @@
 import { NovaPoshtaSettlement, NovaPoshtaWarehouse } from '@shop-ai/types';
+import { describeError } from './bot-error';
 
 const API_URL = 'https://api.novaposhta.ua/v2.0/json/';
 
@@ -26,7 +27,7 @@ async function callNp<T = any>(modelName: string, calledMethod: string, methodPr
     if (!json.success || !Array.isArray(json.data)) return [];
     return json.data;
   } catch (err) {
-    console.error(`Nova Poshta error in ${modelName}.${calledMethod}:`, err);
+    console.error(`Nova Poshta error in ${modelName}.${calledMethod}:`, describeError(err));
     return [];
   }
 }
