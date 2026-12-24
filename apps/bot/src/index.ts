@@ -7,7 +7,7 @@ import { createPrismaSessionStorage } from './session-storage';
 import { createMonobankInvoice } from './monobank';
 import { plainMarkdown, productCaption } from './product-caption';
 import { createAssistant } from './assistant';
-import { useChatSession } from './chat-session';
+import { chatSessionKey, useChatSession } from './chat-session';
 import { launchBot } from './launch';
 import { placeOrder, UnavailableItemError } from './place-order';
 import { describeError, handleBotError } from './bot-error';
@@ -1090,7 +1090,16 @@ bot.callbackQuery('confirm_order_final', async (ctx) => {
 
     let order;
     try {
-      order = await placeOrder({ userId: user.id, cart, checkoutData, totalAmount, lowStockThreshold });
+      const key = chatSessionKey(ctx);
+      if (!key) throw new Error('An order needs a chat session');
+      order = await placeOrder({
+        userId: user.id,
+        cart,
+        checkoutData,
+        totalAmount,
+        lowStockThreshold,
+        session: { key, value: ctx.session },
+      });
     } catch (txErr) {
       if (!(txErr instanceof UnavailableItemError)) throw txErr;
       const { item, variant } = txErr;
@@ -1118,7 +1127,7 @@ bot.callbackQuery('confirm_order_final', async (ctx) => {
       );
     }
 
-    // Reset session
+    // The stored session is already emptied; this keeps the middleware from writing the old cart back.
     ctx.session.cart = [];
     ctx.session.checkoutStep = 'IDLE';
     ctx.session.checkoutData = {};

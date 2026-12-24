@@ -1,6 +1,7 @@
 import { prisma } from '@shop-ai/database';
-import type { CartItem, CheckoutData } from './index';
+import type { CartItem, CheckoutData, SessionData } from './index';
 import { inLockOrder } from './lock-order';
+import { serializeSession } from './session-storage';
 
 /** A cart item that cannot be reserved; `variant` is null when it no longer exists. */
 export class UnavailableItemError extends Error {
@@ -19,10 +20,14 @@ export interface PlaceOrderInput {
   checkoutData: CheckoutData;
   totalAmount: number;
   lowStockThreshold: number;
+  session: { key: string; value: SessionData };
 }
 
-/** Reserves the stock and stores the order with its notifications in one transaction. */
-export async function placeOrder({ userId, cart, checkoutData, totalAmount, lowStockThreshold }: PlaceOrderInput) {
+/**
+ * Reserves the stock, stores the order with its notifications and saves the session with an emptied cart in one
+ * transaction: if the cart outlived its order, a second confirmation would order it again.
+ */
+export async function placeOrder({ userId, cart, checkoutData, totalAmount, lowStockThreshold, session }: PlaceOrderInput) {
   return prisma.$transaction(async (tx) => {
     const snapshots = new Map<string, { productName: string; sku: string; size: string; color: string; image: string | null }>();
     const stockAlerts: Array<{ variantId: string; productName: string; size: string; color: string; stock: number }> = [];
@@ -124,6 +129,9 @@ export async function placeOrder({ userId, cart, checkoutData, totalAmount, lowS
         })),
       ],
     });
+
+    const value = serializeSession({ ...session.value, cart: [], checkoutStep: 'IDLE', checkoutData: {} });
+    await tx.session.upsert({ where: { key: session.key }, update: { value }, create: { key: session.key, value } });
 
     return created;
   });

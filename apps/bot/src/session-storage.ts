@@ -2,6 +2,9 @@ import { StorageAdapter } from 'grammy';
 import { prisma } from '@shop-ai/database';
 import { describeError } from './bot-error';
 
+/** The stored form of a session; any other writer of the `sessions` table must use it too. */
+export const serializeSession = (value: unknown): string => JSON.stringify(value);
+
 export function createPrismaSessionStorage<T>(): StorageAdapter<T> {
   return {
     /** Lets a database error through: an empty session returned here would be saved over the customer's cart. */
@@ -19,7 +22,7 @@ export function createPrismaSessionStorage<T>(): StorageAdapter<T> {
 
     async write(key: string, value: T): Promise<void> {
       try {
-        const serialized = JSON.stringify(value);
+        const serialized = serializeSession(value);
         await prisma.session.upsert({
           where: { key },
           update: { value: serialized },
