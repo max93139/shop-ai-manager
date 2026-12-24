@@ -9,7 +9,7 @@ import { plainMarkdown, productCaption } from './product-caption';
 import { createAssistant } from './assistant';
 import { useChatSession } from './chat-session';
 import { launchBot } from './launch';
-import { inLockOrder } from './lock-order';
+import { placeOrder, UnavailableItemError } from './place-order';
 import { describeError, handleBotError } from './bot-error';
 import { sendStaffMessage } from './staff-message';
 import { stopOnSignals } from './shutdown';
@@ -1088,122 +1088,14 @@ bot.callbackQuery('confirm_order_final', async (ctx) => {
 
     const { lowStockThreshold } = await getStoreSettings();
 
-    // Atomic transaction: verify stock, decrement inventory, and create order
     let order;
     try {
-      order = await prisma.$transaction(async (tx) => {
-        const snapshots = new Map<string, { productName: string; sku: string; size: string; color: string; image: string | null }>();
-        const stockAlerts: Array<{ variantId: string; productName: string; size: string; color: string; stock: number }> = [];
-        const failures = new Map<string, string>();
-
-        // 1. Atomically verify stock and decrement inventory using row-level locking
-        for (const item of inLockOrder(cart)) {
-          const updateRes = await tx.productVariant.updateMany({
-            where: {
-              id: item.variantId,
-              stock: { gte: item.quantity },
-            },
-            data: {
-              stock: {
-                decrement: item.quantity,
-              },
-            },
-          });
-
-          if (updateRes.count === 0) {
-            const variant = await tx.productVariant.findUnique({
-              where: { id: item.variantId },
-              include: { product: true },
-            });
-
-            if (!variant) {
-              failures.set(item.variantId, `NOT_FOUND:${item.productName}`);
-              continue;
-            }
-
-            const prodName = variant.product?.name || item.productName;
-            failures.set(
-              item.variantId,
-              `INSUFFICIENT_STOCK:${prodName} (${item.color} / ${item.size}) — в наявності лише ${variant.stock} шт., а у вашому кошику ${item.quantity} шт.`,
-            );
-            continue;
-          }
-
-          const reserved = await tx.productVariant.findUnique({
-            where: { id: item.variantId },
-            include: { product: true },
-          });
-          snapshots.set(item.variantId, {
-            productName: reserved?.product.name ?? item.productName,
-            sku: reserved?.sku ?? '',
-            size: reserved?.size ?? item.size,
-            color: reserved?.color ?? item.color,
-            image: reserved?.product.images[0] ?? null,
-          });
-          if (reserved && reserved.stock <= lowStockThreshold) {
-            stockAlerts.push({
-              variantId: reserved.id,
-              productName: reserved.product.name,
-              size: reserved.size,
-              color: reserved.color,
-              stock: reserved.stock,
-            });
-          }
-        }
-
-        // The customer is told about the first unavailable item of the cart, not the first one locked.
-        const failed = cart.find((item) => failures.has(item.variantId));
-        if (failed) throw new Error(failures.get(failed.variantId));
-
-        // 3. Create the Order
-        const created = await tx.order.create({
-          data: {
-            userId: user.id,
-            status: 'PENDING',
-            totalAmount,
-            fullName: checkoutData.fullName,
-            phone: checkoutData.phone,
-            city: checkoutData.city,
-            postOffice: checkoutData.postOffice,
-            deliveryCityRef: checkoutData.cityRef,
-            deliveryWarehouseRef: checkoutData.warehouseRef,
-            items: {
-              create: cart.map((i) => ({
-                variantId: i.variantId,
-                ...snapshots.get(i.variantId),
-                quantity: i.quantity,
-                price: i.price,
-              })),
-            },
-          },
-        });
-
-        await tx.notification.createMany({
-          data: [
-            {
-              kind: 'NEW_ORDER' as const,
-              orderId: created.id,
-              data: {
-                orderNumber: `#${created.id.slice(0, 8).toUpperCase()}`,
-                customerName: checkoutData.fullName ?? '',
-                total: totalAmount,
-                itemsCount: cart.reduce((acc, i) => acc + i.quantity, 0),
-                city: checkoutData.city,
-              },
-            },
-            ...stockAlerts.map((alert) => ({
-              kind: alert.stock === 0 ? ('OUT_OF_STOCK' as const) : ('LOW_STOCK' as const),
-              orderId: created.id,
-              data: alert,
-            })),
-          ],
-        });
-
-        return created;
-      });
-    } catch (txErr: any) {
-      if (txErr.message?.startsWith('INSUFFICIENT_STOCK:')) {
-        const errorDetail = txErr.message.replace('INSUFFICIENT_STOCK:', '');
+      order = await placeOrder({ userId: user.id, cart, checkoutData, totalAmount, lowStockThreshold });
+    } catch (txErr) {
+      if (!(txErr instanceof UnavailableItemError)) throw txErr;
+      const { item, variant } = txErr;
+      if (variant) {
+        const errorDetail = `${variant.productName} (${item.color} / ${item.size}) — в наявності лише ${variant.stock} шт., а у вашому кошику ${item.quantity} шт.`;
         return ctx.reply(
           `⚠️ **Вибачте, товар закінчився або недостатньо на складі:**\n\n` +
             `${errorDetail}\n\n` +
@@ -1217,16 +1109,13 @@ bot.callbackQuery('confirm_order_final', async (ctx) => {
           },
         );
       }
-      if (txErr.message?.startsWith('NOT_FOUND:')) {
-        return ctx.reply(
-          `⚠️ **Один із товарів у вашому замовленні більше недоступний.**\n\nБудь ласка, оновіть кошик.`,
-          {
-            parse_mode: 'Markdown',
-            reply_markup: new InlineKeyboard().text('🛒 До кошика', 'view_cart'),
-          },
-        );
-      }
-      throw txErr;
+      return ctx.reply(
+        `⚠️ **Один із товарів у вашому замовленні більше недоступний.**\n\nБудь ласка, оновіть кошик.`,
+        {
+          parse_mode: 'Markdown',
+          reply_markup: new InlineKeyboard().text('🛒 До кошика', 'view_cart'),
+        },
+      );
     }
 
     // Reset session
