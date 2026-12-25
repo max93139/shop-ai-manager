@@ -1,6 +1,6 @@
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
-const TIMEOUT_MS = 8000;
+export const GEMINI_TIMEOUT_MS = 8000;
 const MAX_OUTPUT_TOKENS = 700;
 
 export interface GeminiConfig {
@@ -90,7 +90,7 @@ class Timeout extends Error {}
 export async function askGemini(
   config: GeminiConfig,
   request: GeminiRequest,
-  { fetch = globalThis.fetch as Fetch, timeoutMs = TIMEOUT_MS }: { fetch?: Fetch; timeoutMs?: number } = {},
+  { fetch = globalThis.fetch as Fetch, timeoutMs = GEMINI_TIMEOUT_MS }: { fetch?: Fetch; timeoutMs?: number } = {},
 ): Promise<GeminiResult> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;

@@ -52,6 +52,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile.bot
     container_name: shop_ai_bot
+    stop_grace_period: 20s
     env_file: .env
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgrespassword}@postgres:5432/shop_ai_db?schema=public
