@@ -79,7 +79,7 @@ export interface KnownData {
   prices: number[];
   /** FAQ questions and answers as the model got them. */
   faq: string[];
-  /** Product names and brands, which may be written in Russian. */
+  /** What the shop names in its own words, which may be Russian: product names, brands, categories, colours. */
   names: string[];
 }
 
