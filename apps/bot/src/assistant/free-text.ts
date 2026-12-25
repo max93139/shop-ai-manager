@@ -1,4 +1,5 @@
 import { InlineKeyboard } from 'grammy';
+import { describeError } from '../bot-error';
 import type { FaqMatch } from './faq';
 
 export interface FaqTopic {
@@ -84,7 +85,7 @@ export async function handleFreeText<C extends FreeTextContext>(ctx: C, deps: As
   try {
     match = await deps.matchFaq(text);
   } catch (err) {
-    console.error('FAQ lookup failed:', err);
+    console.error('FAQ lookup failed:', describeError(err));
   }
 
   if (match?.kind === 'faq') {

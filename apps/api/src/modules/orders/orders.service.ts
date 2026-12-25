@@ -3,6 +3,16 @@ import { getStoreSettings, prisma, OrderStatus } from '@shop-ai/database';
 import { canTransitionOrder, type OrderStatus as SharedOrderStatus } from '@shop-ai/types';
 import { NotificationsService } from '../notifications/notifications.service';
 
+/**
+ * Items that still have a variant, ordered by `variantId`. The bot updates stock rows in the same order
+ * (apps/bot/src/lock-order.ts), so a checkout and a status change cannot deadlock.
+ */
+function inLockOrder<T extends { variantId: string | null }>(items: readonly T[]) {
+  return items
+    .filter((item): item is T & { variantId: string } => Boolean(item.variantId))
+    .sort((a, b) => (a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0));
+}
+
 @Injectable()
 export class OrdersService {
   constructor(private readonly notifications: NotificationsService) {}
@@ -383,8 +393,7 @@ export class OrdersService {
       }
 
       if (status === OrderStatus.CANCELLED) {
-        for (const item of order.items) {
-          if (!item.variantId) continue;
+        for (const item of inLockOrder(order.items)) {
           await tx.productVariant.update({
             where: { id: item.variantId },
             data: { stock: { increment: item.quantity } },
@@ -393,18 +402,24 @@ export class OrdersService {
       }
 
       if (previousStatus === OrderStatus.CANCELLED) {
-        for (const item of order.items) {
-          const label = item.productName ?? item.sku ?? item.id;
-          if (!item.variantId) {
-            throw new BadRequestException(`Cannot restore the order: "${label}" was removed from the catalogue`);
-          }
+        const short = new Set<string>();
+        for (const item of inLockOrder(order.items)) {
           const reserved = await tx.productVariant.updateMany({
             where: { id: item.variantId, stock: { gte: item.quantity } },
             data: { stock: { decrement: item.quantity } },
           });
-          if (reserved.count === 0) {
-            throw new BadRequestException(`Cannot restore the order: not enough stock for "${label}"`);
-          }
+          if (reserved.count === 0) short.add(item.id);
+        }
+
+        // The message names the first item of the order that fails, not the first one locked.
+        const failed = order.items.find((item) => !item.variantId || short.has(item.id));
+        if (failed) {
+          const label = failed.productName ?? failed.sku ?? failed.id;
+          throw new BadRequestException(
+            failed.variantId
+              ? `Cannot restore the order: not enough stock for "${label}"`
+              : `Cannot restore the order: "${label}" was removed from the catalogue`,
+          );
         }
       }
 

@@ -1,3 +1,5 @@
+import { describeError } from './bot-error';
+
 const API_URL = 'https://api.monobank.ua/api/merchant';
 
 export interface PaymentLink {
@@ -45,7 +47,7 @@ export async function createMonobankInvoice(params: {
     }
     return { invoiceId: json.invoiceId, pageUrl: json.pageUrl };
   } catch (err) {
-    console.error('Monobank invoice request failed:', err);
+    console.error('Monobank invoice request failed:', describeError(err));
     return null;
   }
 }
