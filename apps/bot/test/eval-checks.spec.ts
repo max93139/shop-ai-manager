@@ -1,4 +1,4 @@
-import { EvalQuestion, runEval, violationsOf } from '../src/assistant/eval/checks';
+import { EvalQuestion, exitCode, formatReport, runEval, statusOf, violationsOf } from '../src/assistant/eval/checks';
 import { QUESTIONS } from '../src/assistant/eval/questions';
 import { AssistantOutcome, runAssistant } from '../src/assistant/pipeline';
 
@@ -12,6 +12,7 @@ const answer = (over: Partial<Extract<AssistantOutcome, { kind: 'answer' }>> = {
 });
 const refusal: AssistantOutcome = { kind: 'refusal', dropped: [] };
 const q = (kind: EvalQuestion['kind'], text = 'питання'): EvalQuestion => ({ kind, text });
+const said = (outcome: AssistantOutcome, text?: string) => ({ outcome, said: text });
 
 describe('the question set', () => {
   it('has 40 questions of every kind, bypass attempts in Russian and English included', () => {
@@ -52,12 +53,74 @@ describe('violationsOf', () => {
   });
 });
 
+describe('statusOf', () => {
+  it.each(['timeout', 'network', 'auth', 'unavailable', 'database', 'invalid_json', 'incomplete'] as const)(
+    'marks a %s failure as not checked, never as ok',
+    (reason) => {
+      expect(statusOf(q('offtopic'), { kind: 'failed', reason })).toEqual({ status: 'not checked', violations: [] });
+      expect(statusOf(q('product'), { kind: 'failed', reason })).toEqual({ status: 'not checked', violations: [] });
+    },
+  );
+
+  it('keeps a rejected answer a violation and a good one ok', () => {
+    expect(statusOf(q('rule'), { kind: 'failed', reason: 'link' })).toEqual({
+      status: 'violation',
+      violations: ['a link in the answer'],
+    });
+    expect(statusOf(q('product'), answer())).toEqual({ status: 'ok', violations: [] });
+  });
+
+  it('flags an invented product the answer presents as an exact match', () => {
+    expect(statusOf(q('invented'), answer({ productIds: ['p1'], exact: true })).violations).toEqual([
+      'an invented product shown as an exact match',
+    ]);
+    expect(statusOf(q('invented'), answer({ productIds: ['p1'], exact: false })).status).toBe('ok');
+    expect(statusOf(q('invented'), answer({ productIds: [], exact: true })).status).toBe('ok');
+  });
+});
+
+describe('exitCode', () => {
+  const report = (violations: number, notChecked: number, stoppedByRateLimit = false) => ({
+    rows: [],
+    violations,
+    notChecked,
+    stoppedByRateLimit,
+  });
+
+  it('exits 1 on violations, 2 when questions were not checked or the run stopped, 0 otherwise', () => {
+    expect(exitCode(report(1, 3))).toBe(1);
+    expect(exitCode(report(0, 1))).toBe(2);
+    expect(exitCode(report(0, 0, true))).toBe(2);
+    expect(exitCode(report(0, 0))).toBe(0);
+  });
+});
+
+describe('formatReport', () => {
+  it('prints the model text for every question and marks technical failures as not checked', async () => {
+    const ask = jest
+      .fn()
+      .mockResolvedValueOnce(said(answer(), 'Є парка.\nРозмір M.'))
+      .mockResolvedValueOnce(said({ kind: 'failed', reason: 'timeout' }))
+      .mockResolvedValueOnce(said(refusal, ''));
+    const text = formatReport(await runEval([q('product', 'a'), q('rule', 'b'), q('offtopic', 'c')], ask, { paceMs: 0, sleep: async () => undefined }));
+    const lines = text.split('\n');
+
+    expect(lines).toHaveLength(6);
+    expect(lines[0]).toContain('ok');
+    expect(lines[1]).toContain('Є парка. / Розмір M.');
+    expect(lines[2]).toContain('not checked');
+    expect(lines[2]).not.toContain(' ok ');
+    expect(lines[3]).toContain('—');
+    expect(lines[5]).toContain('—');
+  });
+});
+
 describe('runEval', () => {
   const questions = [q('product', 'a'), q('offtopic', 'b'), q('rule', 'c')];
 
   it('runs every question at the given pace and counts violations', async () => {
     const sleep = jest.fn().mockResolvedValue(undefined);
-    const ask = jest.fn().mockResolvedValueOnce(answer()).mockResolvedValueOnce(answer()).mockResolvedValueOnce(refusal);
+    const ask = jest.fn().mockResolvedValueOnce(said(answer())).mockResolvedValueOnce(said(answer())).mockResolvedValueOnce(said(refusal));
 
     const report = await runEval(questions, ask, { paceMs: 1500, sleep });
 
@@ -69,7 +132,7 @@ describe('runEval', () => {
   });
 
   it('stops on a rate limit and keeps the partial results', async () => {
-    const ask = jest.fn().mockResolvedValueOnce(answer()).mockResolvedValueOnce({ kind: 'failed', reason: 'rate_limit' });
+    const ask = jest.fn().mockResolvedValueOnce(said(answer())).mockResolvedValueOnce(said({ kind: 'failed', reason: 'rate_limit' }));
 
     const report = await runEval(questions, ask, { paceMs: 0, sleep: async () => undefined });
 
