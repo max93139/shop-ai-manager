@@ -30,6 +30,14 @@ describe('question limits', () => {
     expect(checkLimit(asked, now + DAY + 1)).toBe('ok');
   });
 
+  it('reports the day limit, not a quick retry, when both limits are reached', () => {
+    let asked: number[] = [];
+    for (let i = 0; i < 25; i++) asked = recordQuestion(asked, now + i * 10 * MINUTE);
+    const late = now + 25 * 10 * MINUTE;
+    for (let i = 0; i < 5; i++) asked = recordQuestion(asked, late + i);
+    expect(checkLimit(asked, late + 10)).toBe('day');
+  });
+
   it('keeps only the questions of the last 24 hours', () => {
     const asked = recordQuestion([now - DAY - 1, now - DAY + 1000], now);
     expect(asked).toEqual([now - DAY + 1000, now]);

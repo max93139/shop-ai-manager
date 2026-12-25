@@ -13,11 +13,11 @@ export type LimitVerdict = 'ok' | 'minute' | 'day';
 const validTimes = (asked: unknown): number[] =>
   Array.isArray(asked) ? asked.filter((t): t is number => typeof t === 'number' && Number.isFinite(t)) : [];
 
-/** Whether one more question may go to the model: 5 a minute and 30 in a rolling 24 hours. */
+/** Whether one more question may go to the model: 30 in a rolling 24 hours, checked first, and 5 a minute. */
 export function checkLimit(asked: number[] | undefined, now: number): LimitVerdict {
   const times = validTimes(asked);
-  if (times.filter((t) => now - t < MINUTE).length >= PER_MINUTE) return 'minute';
   if (times.filter((t) => now - t < DAY).length >= PER_DAY) return 'day';
+  if (times.filter((t) => now - t < MINUTE).length >= PER_MINUTE) return 'minute';
   return 'ok';
 }
 
