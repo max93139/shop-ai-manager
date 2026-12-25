@@ -92,6 +92,10 @@ describe('checkAnswer', () => {
     'Для -20 °C підійде Urban, розмір 42.',
     'Є куртка Urban у межах вашого бюджету.',
     'Знижка 10% на друге замовлення.',
+    'Повернення протягом 14 днів.',
+    'Для зросту 180 см радимо розмір L.',
+    'Ціна від 3 800 до 4 000 грн.',
+    'Куртка коштує 3800 грн, розміри 42 і 44.',
   ])('accepts "%s" from the shop data', (answer) => {
     expect(checkAnswer(answer, urban)).toBeNull();
   });
@@ -108,8 +112,60 @@ describe('checkAnswer', () => {
     'Мінус 70% на куртку.',
     'Куртка Urban зі 100% вовни.',
     'Коштує 100.',
+    'Ціна цієї куртки 999',
+    'Вартість становить 999',
+    'Куртку можна купити ціною в 999',
+    'Куртка коштує всього лише 999',
+    'Віддамо за 999',
+    'Куртка за 999.',
+    'Ціна UAH 999.',
+    'Знижка 10-50% на куртки.',
+    'Знижка 10–50% на куртки.',
+    'Є 50-відсоткова знижка.',
+    'Знижка 50 відсотків на куртку.',
+    'Ціна 3 800 грн, а друга за 50 грн.',
+    'Ціна для вас, як постійного клієнта, 70.',
   ])('rejects "%s"', (answer) => {
     expect(checkAnswer(answer, urban)).toBe('number');
+  });
+
+  const cheap = {
+    products: ['Футболка Basic', 'Basic', 'Бавовна 100%, розмір 110, модель 2025'],
+    prices: [500],
+    faq: ['Оплата?', 'Передоплата 50% на картку.'],
+    names: ['Футболка Basic', 'Basic'],
+  };
+
+  it.each(['Є футболки 300-500 грн.', 'Є футболка за 1\'500 грн.', 'Є футболка за 1’500 грн.', 'Передоплата 10-50% на картку.', 'Знижка 50% на куртку.', 'Від ₴300 до 500.'])(
+    'rejects "%s" with numbers the data does not have',
+    (answer) => {
+      expect(checkAnswer(answer, cheap)).toBe('number');
+    },
+  );
+
+  it.each([
+    'Футболка коштує 500 грн.',
+    'Basic: 100% бавовна.',
+    'Є розмір 110.',
+    'Передоплата 50% на картку.',
+    'Модель 2025 року.',
+    'Для зросту 180 см радимо розмір L.',
+    'Для зросту 175-185 см радимо розмір L.',
+    'Вага 350 г.',
+  ])('accepts "%s" from the shop data', (answer) => {
+    expect(checkAnswer(answer, cheap)).toBeNull();
+  });
+
+  it.each(['Пишіть @shop_sale', 'Деталі на bit.ly/abc', 'Пишіть на sale@shop.ua', 'Дивіться shop.ua'])(
+    'rejects the link in "%s"',
+    (answer) => {
+      expect(checkAnswer(answer, urban)).toBe('link');
+    },
+  );
+
+  it('accepts a product name that looks like a link', () => {
+    const named = { ...urban, products: [...urban.products, 'Shop.UA Air'], names: [...urban.names, 'Shop.UA Air'] };
+    expect(checkAnswer('Є Shop.UA Air.', named)).toBeNull();
   });
 });
 
