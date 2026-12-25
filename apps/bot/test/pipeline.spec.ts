@@ -103,6 +103,18 @@ describe('runAssistant', () => {
     expect(deps.search).toHaveBeenCalledWith('чорна куртка до 4000');
   });
 
+  it('lets the colours and categories the shop stores in Russian pass the Russian guard', async () => {
+    const russian = {
+      ...parka,
+      category: 'Верхняя одежда',
+      variants: [{ color: 'Чёрный', size: 'M', price: 3999, stock: 2 }],
+    };
+    const { deps } = makeDeps(modelSays({ inScope: true, answer: 'Є парка, колір Чёрный, категорія Верхняя одежда.', productIds: [] }), {
+      search: jest.fn().mockResolvedValue(found({ products: [russian] })),
+    });
+    await expect(runAssistant('чорна парка', deps)).resolves.toMatchObject({ kind: 'answer' });
+  });
+
   it('sends the request buildPrompt builds', async () => {
     const { deps, asked } = makeDeps(modelSays({ inScope: true, answer: 'Є.', productIds: [] }));
     await runAssistant('чорна куртка, мій номер 0671234567', deps);
