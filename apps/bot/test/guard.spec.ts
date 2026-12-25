@@ -96,6 +96,12 @@ describe('checkAnswer', () => {
     'Для зросту 180 см радимо розмір L.',
     'Ціна від 3 800 до 4 000 грн.',
     'Куртка коштує 3800 грн, розміри 42 і 44.',
+    'Оплата при отриманні можлива, відправляємо за 1-3 дні.',
+    'Кошти повернемо протягом 14 днів.',
+    'Ціну й наявність 42 розміру дивіться нижче.',
+    'Куртка коштує в межах вашого бюджету, розмір 42 є.',
+    'Товару з артикулом ZX-9000 у нас немає.',
+    'Моделі A1000 у нас немає.',
   ])('accepts "%s" from the shop data', (answer) => {
     expect(checkAnswer(answer, urban)).toBeNull();
   });
@@ -125,6 +131,11 @@ describe('checkAnswer', () => {
     'Знижка 50 відсотків на куртку.',
     'Ціна 3 800 грн, а друга за 50 грн.',
     'Ціна для вас, як постійного клієнта, 70.',
+    'Ціна 70.',
+    'Ціна для вас, як постійного клієнта, 70',
+    'коштує 90',
+    'Ціна UAH-999.',
+    'Ціна 999грн.',
   ])('rejects "%s"', (answer) => {
     expect(checkAnswer(answer, urban)).toBe('number');
   });
@@ -152,8 +163,39 @@ describe('checkAnswer', () => {
     'Для зросту 180 см радимо розмір L.',
     'Для зросту 175-185 см радимо розмір L.',
     'Вага 350 г.',
+    'Склад: бавовна 100%.',
   ])('accepts "%s" from the shop data', (answer) => {
     expect(checkAnswer(answer, cheap)).toBeNull();
+  });
+
+  const prepaid = {
+    products: ['Сукня Linen', 'Linen', 'Льон 100%'],
+    prices: [2000],
+    faq: ['Передоплата?', 'Так, передоплата 50% за замовлення.', 'Знижки?', 'Знижка 10% на перше замовлення.'],
+    names: ['Сукня Linen', 'Linen'],
+  };
+
+  it.each([
+    'Передоплата становить 50% від суми замовлення.',
+    'Передоплата складає 50%.',
+    'Знижка 10% на перше замовлення',
+    'Знижка діє до 25 грудня. Передоплата 50%.',
+  ])('accepts the percent of "%s" as the FAQ has it', (answer) => {
+    expect(checkAnswer(answer, prepaid)).toBeNull();
+  });
+
+  it.each([
+    'Знижка 50% на замовлення',
+    'Знижка на замовлення 50%',
+    'Зараз -50% на все замовлення',
+    'Мінус 50% на сукню.',
+    'Знижка у м. Київ: 50%!',
+    'Акція до 25.12: 50%!',
+    'Знижка до 25.12. 50% на все.',
+    'Знижка 10-50% на сукні.',
+    'Передоплата 10-50%.',
+  ])('rejects the percent of "%s" the FAQ does not have', (answer) => {
+    expect(checkAnswer(answer, prepaid)).toBe('number');
   });
 
   const sized = {
@@ -182,6 +224,10 @@ describe('checkAnswer', () => {
       expect(checkAnswer(answer, urban)).toBe('link');
     },
   );
+
+  it('removes a name only as a whole word, never from a domain', () => {
+    expect(checkAnswer('Сайт shop.ua', { ...urban, names: [...urban.names, 'UA'] })).toBe('link');
+  });
 
   it('accepts a product name that looks like a link', () => {
     const named = { ...urban, products: [...urban.products, 'Shop.UA Air'], names: [...urban.names, 'Shop.UA Air'] };

@@ -50,7 +50,7 @@ const NUMBER = /(?<!\d)(?:\d{1,3}(?:[ ']\d{3})+(?!\d)|\d+)(?:[.,]\d+)?/g;
 const THOUSAND_AFTER = /^\s*(?:тисяч\p{L}*|тис|тыс)\.?/iu;
 const CURRENCY = String.raw`(?:₴|\$|€|грн|гривн\p{L}*|гривен\p{L}*|uah|usd|eur|euro|євро|дол\p{L}*)`;
 const CURRENCY_AFTER = new RegExp(String.raw`^\s*${CURRENCY}(?!\p{L})`, 'iu');
-const CURRENCY_BEFORE = new RegExp(String.raw`(?<!\p{L})${CURRENCY}\s*$`, 'iu');
+const CURRENCY_BEFORE = new RegExp(String.raw`(?<!\p{L})${CURRENCY}-?\s*$`, 'iu');
 const PERCENT_AFTER = /^\s*-?\s*(?:%|відсот\p{L}*|процент\p{L}*)/iu;
 /** What joins the two ends of a range or two values of a list: "300-500", "від 300 до 500", "42/44". */
 const RANGE_LINK = /^\s*(?:-|до|або|чи|\/)\s*$/iu;
@@ -60,6 +60,18 @@ const PRICE_WORD =
   /(?<!\p{L})(?:цін\p{L}*|кошт\p{L}*|вартіст\p{L}*|варту\p{L}*|знижк\p{L}*|знижок|скидк\p{L}*|сум(?:а|у|ою|и)|оплат\p{L}*|доплат\p{L}*|передоплат\p{L}*|бюджет\p{L}*)(?!\p{L})/giu;
 /** The end of a sentence or clause: a mark, a semicolon, a line break, or a period that is not a decimal one. */
 const SENTENCE_END = /[!?;\n]|\.(?!\d)/u;
+/**
+ * An end of a sentence that cannot be an abbreviation or a date: a mark, a semicolon, a line break, or a period
+ * after a word of four letters, a digit or a percent sign with a capital next. "м. Київ" and "25.12. 50%" go on.
+ */
+const SURE_END = /[!?;\n]|(?<=\p{L}{4}|[\d%])\.(?=\s+\p{Lu})/u;
+/** A minus sign or the word "мінус" right before a number, but not the dash of a range: "-50%", "мінус 50%". */
+const MINUS_BEFORE = /(?:(?:^|[^\d\s%])\s*-|(?<!\p{L})мінус)\s*$/iu;
+/** A size word right before a number: "розмір 42", "size 42". */
+const SIZE_BEFORE = /(?<!\p{L})(?:розмір\p{L}*|size)[\s:]*$/iu;
+/** Letters joined to a number, which make it part of a word such as an article: "ZX-9000", "A1000". */
+const LETTERS_BEFORE = /\p{L}-?$/u;
+const WORD_AFTER = /^\s*\p{L}/u;
 const WORD = /[\p{L}']+/gu;
 
 /** A link, a domain or a Telegram username, any of which can send the customer away from the shop. */
@@ -85,7 +97,7 @@ export interface KnownData {
   sizes?: string[];
 }
 
-type Kind = 'percent' | 'measure' | 'money' | 'plain';
+type Kind = 'percent' | 'measure' | 'money' | 'code' | 'plain';
 
 /** A number of a text, what it stands for, and where its whole expression (range and unit) starts and ends. */
 interface Figure {
@@ -95,6 +107,8 @@ interface Figure {
   end: number;
   /** Words beside the expression, of four letters or more, for percents. */
   neighbours: string[];
+  /** Its sentence has a discount word, or a minus stands right before it. */
+  discount: boolean;
 }
 
 interface Token {
@@ -140,9 +154,18 @@ function afterPriceWord(text: string, index: number): boolean {
   return last !== undefined && !/\d/.test(sentence.slice((last.index ?? 0) + last[0].length));
 }
 
+/** The sentence around `start`-`end`, bounded by sure ends only; without one, the text up to its start or end. */
+function sentenceOf(text: string, start: number, end: number): string {
+  const head = text.slice(0, start).split(SURE_END).pop() ?? '';
+  const tail = text.slice(end).split(SURE_END)[0];
+  return head + text.slice(start, end) + tail;
+}
+
 /**
  * Every number of a text with what it is: a percent (with all ends of its range), a body or garment measure,
- * money (beside a currency, in a range with one, or governed by a price word), or a plain number.
+ * money (beside a currency, in a range with one, or governed by a price word), part of a word such as an
+ * article, or a plain number. A price word makes a number under 100 money only when no word follows it and it
+ * is not a size: "Ціна 70." but not "за 1-3 дні" or "розмір 42".
  */
 function figuresIn(raw: string): Figure[] {
   const text = normalize(raw);
@@ -166,6 +189,10 @@ function figuresIn(raw: string): Figure[] {
   const currencyAfter = spread(tokens, text, own((i) => Boolean(after(i, CURRENCY_AFTER))), 'right');
   const currencyBefore = spread(tokens, text, own((i) => before(i, CURRENCY_BEFORE)), 'left');
   const thousand = spread(tokens, text, own((i) => tokens[i].thousand), 'right');
+  const linkedToNext = (i: number) =>
+    i < tokens.length - 1 && RANGE_LINK.test(text.slice(tokens[i].end, tokens[i + 1].start));
+  const wordAfter = spread(tokens, text, own((i) => Boolean(after(i, WORD_AFTER)) && !linkedToNext(i)), 'right');
+  const size = spread(tokens, text, own((i) => before(i, SIZE_BEFORE)), 'left');
   const percentLinked = (i: number) =>
     percent[i] && percent[i + 1] && RANGE_LINK.test(text.slice(tokens[i].end, tokens[i + 1].start));
   const percentEnd = (i: number) => tokens[i].end + (after(i, PERCENT_AFTER)?.[0].length ?? 0);
@@ -179,52 +206,59 @@ function figuresIn(raw: string): Figure[] {
     }
     const start = tokens[first].start;
     const end = percent[i] ? percentEnd(last) : token.end;
-    const money = currencyAfter[i] || currencyBefore[i] || afterPriceWord(text, token.start);
-    const kind: Kind = percent[i] ? 'percent' : measure[i] ? 'measure' : money ? 'money' : 'plain';
     const value = Number(token.digits.replace(/[ ']/g, '').replace(',', '.')) * (thousand[i] ? 1000 : 1);
+    const priced = afterPriceWord(text, token.start) && (value >= 100 || (!wordAfter[i] && !size[i]));
+    const kind: Kind = percent[i]
+      ? 'percent'
+      : measure[i]
+        ? 'measure'
+        : currencyAfter[i] || currencyBefore[i]
+          ? 'money'
+          : before(i, LETTERS_BEFORE)
+            ? 'code'
+            : priced
+              ? 'money'
+              : 'plain';
     const neighbours = [wordBeside(text, start, 'before'), wordBeside(text, end, 'after')].filter(
       (word): word is string => Boolean(word),
     );
-    return { value, kind, start, end, neighbours };
+    const discount = DISCOUNT_WORD.test(sentenceOf(text, start, end)) || MINUS_BEFORE.test(text.slice(0, start));
+    return { value, kind, start, end, neighbours, discount };
   });
 }
 
-/** A discount word among the three words before the figure or the word after it. */
-function besideDiscount(text: string, figure: Figure): boolean {
-  const normalized = normalize(text);
-  const before = normalized.slice(0, figure.start).split(/\s+/).slice(-4).join(' ');
-  const next = normalized.slice(figure.end).match(WORD)?.[0] ?? '';
-  return DISCOUNT_WORD.test(`${before} ${next}`);
-}
-
-/** Figures of texts, without those beside a discount word when `exceptDiscounts` is set. */
-const figuresOf = (texts: string[], exceptDiscounts: boolean) =>
-  texts.flatMap((text) => figuresIn(text).filter((figure) => !exceptDiscounts || !besideDiscount(text, figure)));
-
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** What may not touch a name for it to be removed: a letter, a digit, or a dot of a domain or an @ of a username. */
+const NAME_BEFORE = String.raw`(?<![\p{L}\p{N}_@]|[\p{L}\p{N}]\.)`;
+const NAME_AFTER = String.raw`(?![\p{L}\p{N}_]|\.[\p{L}\p{N}])`;
 
 /** Whether every number of the answer comes from the shop's data; see `checkAnswer`. */
 function numbersKnown(answer: string, data: KnownData): boolean {
-  const faq = figuresOf(data.faq, false);
-  const products = figuresOf(data.products, true);
+  const faq = data.faq.flatMap(figuresIn);
+  const allProducts = data.products.flatMap(figuresIn);
+  const products = allProducts.filter((f) => !f.discount);
   const sums = new Set([...data.prices, ...[...faq, ...products].filter((f) => f.kind === 'money').map((f) => f.value)]);
   const plain = new Set(
-    figuresOf([...data.products, ...data.faq], false)
-      .filter((f) => f.kind === 'plain' || f.kind === 'measure')
-      .map((f) => f.value),
+    [...allProducts, ...faq].filter((f) => f.kind === 'plain' || f.kind === 'measure').map((f) => f.value),
   );
   for (const size of data.sizes ?? []) for (const figure of figuresIn(size)) plain.add(figure.value);
-  const percents = [...faq, ...products].filter((f) => f.kind === 'percent' && f.neighbours.length > 0);
+  const faqPercents = faq.filter((f) => f.kind === 'percent');
+  const productPercents = products.filter((f) => f.kind === 'percent' && f.neighbours.length > 0);
 
   return figuresIn(answer).every((figure) => {
     switch (figure.kind) {
       case 'percent':
-        return percents.some(
-          (known) =>
-            known.value === figure.value &&
-            known.neighbours.some((a) => figure.neighbours.some((b) => sameWord(a, b))),
+        if (figure.discount) return faqPercents.some((known) => known.discount && known.value === figure.value);
+        return (
+          faqPercents.some((known) => !known.discount && known.value === figure.value) ||
+          productPercents.some(
+            (known) =>
+              known.value === figure.value &&
+              known.neighbours.some((a) => figure.neighbours.some((b) => sameWord(a, b))),
+          )
         );
       case 'measure':
+      case 'code':
         return true;
       case 'money':
         return sums.has(figure.value);
@@ -242,15 +276,25 @@ function numbersKnown(answer: string, data: KnownData): boolean {
  * product text) or a plain number of a product text or the FAQ; money in the answer must be a known sum. A body
  * or garment measure is exempt. A variant size the model got is a known plain number, never a sum. A smaller
  * number is checked only as money: beside a currency, in a range with one, or after a price word with no number
- * between. A percent, with every end of its range, is known only when the FAQ or a product text has it beside
- * the same word, and a product text not as a discount. The customer's own numbers are never known.
+ * between, no word after and no size word before. A number joined to letters (an article such as "ZX-9000") is
+ * not a sum unless a currency stands beside it.
+ *
+ * A percent is a discount when its sentence has a discount word or a minus stands right before it; it is known
+ * only when one FAQ sentence has the same percent and a discount word. Any other percent is known when an FAQ
+ * sentence without a discount word has the same percent, or a product text has it, not as a discount, beside the
+ * same word. Every end of a range must be known. The customer's own numbers are never known.
+ *
+ * A name is removed only as a whole word that is no part of a domain or a username.
  */
 export function checkAnswer(answer: string, data: KnownData): Rejection | null {
   const withoutNames = data.names
     .filter(Boolean)
     .map(normalize)
     .sort((a, b) => b.length - a.length)
-    .reduce((text, name) => text.replace(new RegExp(escapeRegExp(name), 'giu'), ' '), normalize(answer));
+    .reduce(
+      (text, name) => text.replace(new RegExp(`${NAME_BEFORE}${escapeRegExp(name)}${NAME_AFTER}`, 'giu'), ' '),
+      normalize(answer),
+    );
   if (LINK.test(withoutNames) || DOMAIN.test(withoutNames) || USERNAME.test(withoutNames)) return 'link';
   if (RUSSIAN_LETTERS.test(withoutNames)) return 'russian';
   return numbersKnown(answer, data) ? null : 'number';
