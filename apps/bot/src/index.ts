@@ -1,4 +1,4 @@
-import { Bot, session, Context, SessionFlavor, Keyboard, InlineKeyboard, InputFile } from 'grammy';
+import { Bot, Context, SessionFlavor, Keyboard, InlineKeyboard, InputFile } from 'grammy';
 import dotenv from 'dotenv';
 import path from 'path';
 import { brandOf, getStoreSettings, prisma } from '@shop-ai/database';
@@ -7,6 +7,11 @@ import { createPrismaSessionStorage } from './session-storage';
 import { createMonobankInvoice } from './monobank';
 import { plainMarkdown, productCaption } from './product-caption';
 import { createAssistant } from './assistant';
+import { useChatSession } from './chat-session';
+import { launchBot } from './launch';
+import { inLockOrder } from './lock-order';
+import { handleBotError } from './bot-error';
+import { stopOnSignals } from './shutdown';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
@@ -58,16 +63,15 @@ const bot = new Bot<MyContext>(token);
 const assistant = createAssistant<MyContext>(showMyOrders);
 
 // Session Middleware (PostgreSQL / Prisma Persistent Storage)
-bot.use(
-  session({
-    initial: (): SessionData => ({
-      cart: [],
-      checkoutStep: 'IDLE',
-      checkoutData: {},
-    }),
-    storage: createPrismaSessionStorage<SessionData>(),
+useChatSession<SessionData, MyContext>(bot, {
+  initial: () => ({
+    cart: [],
+    checkoutStep: 'IDLE',
+    checkoutData: {},
   }),
-);
+  storage: createPrismaSessionStorage<SessionData>(),
+});
+bot.catch(handleBotError);
 
 // Helper: Main Menu Keyboard
 function getMainMenuKeyboard() {
@@ -1089,9 +1093,10 @@ bot.callbackQuery('confirm_order_final', async (ctx) => {
       order = await prisma.$transaction(async (tx) => {
         const snapshots = new Map<string, { productName: string; sku: string; size: string; color: string; image: string | null }>();
         const stockAlerts: Array<{ variantId: string; productName: string; size: string; color: string; stock: number }> = [];
+        const failures = new Map<string, string>();
 
         // 1. Atomically verify stock and decrement inventory using row-level locking
-        for (const item of cart) {
+        for (const item of inLockOrder(cart)) {
           const updateRes = await tx.productVariant.updateMany({
             where: {
               id: item.variantId,
@@ -1111,13 +1116,16 @@ bot.callbackQuery('confirm_order_final', async (ctx) => {
             });
 
             if (!variant) {
-              throw new Error(`NOT_FOUND:${item.productName}`);
+              failures.set(item.variantId, `NOT_FOUND:${item.productName}`);
+              continue;
             }
 
             const prodName = variant.product?.name || item.productName;
-            throw new Error(
-              `INSUFFICIENT_STOCK:${prodName} (${item.color} / ${item.size}) — в наявності лише ${variant.stock} шт., а у вашому кошику ${item.quantity} шт.`
+            failures.set(
+              item.variantId,
+              `INSUFFICIENT_STOCK:${prodName} (${item.color} / ${item.size}) — в наявності лише ${variant.stock} шт., а у вашому кошику ${item.quantity} шт.`,
             );
+            continue;
           }
 
           const reserved = await tx.productVariant.findUnique({
@@ -1141,6 +1149,10 @@ bot.callbackQuery('confirm_order_final', async (ctx) => {
             });
           }
         }
+
+        // The customer is told about the first unavailable item of the cart, not the first one locked.
+        const failed = cart.find((item) => failures.has(item.variantId));
+        if (failed) throw new Error(failures.get(failed.variantId));
 
         // 3. Create the Order
         const created = await tx.order.create({
@@ -1366,7 +1378,9 @@ async function showMyOrders(ctx: MyContext) {
 // Launch Bot
 if (token) {
   console.log('🤖 Telegram Store Bot process started...');
-  bot.start().catch((err) => {
+  const handle = launchBot(bot);
+  handle.finished.catch((err) => {
     console.error('Failed to start Telegram Bot:', err);
   });
+  stopOnSignals(handle, () => prisma.$disconnect());
 }

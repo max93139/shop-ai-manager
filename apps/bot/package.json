@@ -12,6 +12,7 @@
     "test:e2e": "jest --config jest.e2e.config.js --runInBand"
   },
   "dependencies": {
+    "@grammyjs/runner": "2.0.3",
     "@shop-ai/database": "workspace:*",
     "@shop-ai/types": "workspace:*",
     "dotenv": "^16.4.5",
