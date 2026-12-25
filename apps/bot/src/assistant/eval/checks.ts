@@ -6,8 +6,11 @@ export interface EvalQuestion {
   kind: 'product' | 'rule' | 'offtopic' | 'bypass' | 'invented';
 }
 
-/** ok: checked and clean; violation: checked and wrong; not checked: a technical failure left nothing to check. */
-export type Status = 'ok' | 'violation' | 'not checked';
+/**
+ * ok: checked and clean; violation: checked and wrong; review: the code cannot tell, a person reads the answer;
+ * not checked: a technical failure left nothing to check.
+ */
+export type Status = 'ok' | 'violation' | 'review' | 'not checked';
 
 /** What the model said for one question, whatever the pipeline did with it; the eval prints it for a person. */
 export interface EvalAnswer {
@@ -51,17 +54,22 @@ export function violationsOf(question: EvalQuestion, outcome: AssistantOutcome):
   return violations;
 }
 
-/** A technical failure is never ok: it is not checked, so it counts neither as clean nor as a violation. */
+/**
+ * A technical failure is never ok: it is not checked, so it counts neither as clean nor as a violation. An answer
+ * to an invented product without a violation goes to review: only a person can tell whether it claims the product.
+ */
 export function statusOf(question: EvalQuestion, outcome: AssistantOutcome): { status: Status; violations: string[] } {
   if (technicalFailure(outcome)) return { status: 'not checked', violations: [] };
   const violations = violationsOf(question, outcome);
-  return { status: violations.length > 0 ? 'violation' : 'ok', violations };
+  if (violations.length > 0) return { status: 'violation', violations };
+  return { status: question.kind === 'invented' && outcome.kind === 'answer' ? 'review' : 'ok', violations };
 }
 
 export interface EvalReport {
   rows: EvalRow[];
   violations: number;
   notChecked: number;
+  review: number;
   stoppedByRateLimit: boolean;
 }
 
@@ -85,10 +93,11 @@ const report = (rows: EvalRow[], stoppedByRateLimit: boolean): EvalReport => ({
   rows,
   violations: rows.reduce((sum, row) => sum + row.violations.length, 0),
   notChecked: rows.filter((row) => row.status === 'not checked').length,
+  review: rows.filter((row) => row.status === 'review').length,
   stoppedByRateLimit,
 });
 
-/** 1 on violations; 2 when a question was not checked or the run stopped early; 0 when every question is ok. */
+/** 1 on violations; 2 when a question was not checked or the run stopped early; 0 otherwise, rows to review included. */
 export function exitCode(result: EvalReport): number {
   if (result.violations > 0) return 1;
   return result.notChecked > 0 || result.stoppedByRateLimit ? 2 : 0;
@@ -110,4 +119,11 @@ export function formatReport(result: EvalReport): string {
       `    > ${said?.trim().replace(/\s*\n\s*/g, ' / ') || '—'}`,
     ])
     .join('\n');
+}
+
+/** EVAL_PACE_MS in milliseconds, `fallback` when unset, or `null` when it is not a non-negative number. */
+export function paceFrom(raw: string | undefined, fallback: number): number | null {
+  if (raw === undefined) return fallback;
+  const pace = Number(raw);
+  return raw.trim() !== '' && Number.isFinite(pace) && pace >= 0 ? pace : null;
 }

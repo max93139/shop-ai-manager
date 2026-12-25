@@ -1,4 +1,4 @@
-import { EvalQuestion, exitCode, formatReport, runEval, statusOf, violationsOf } from '../src/assistant/eval/checks';
+import { EvalQuestion, exitCode, formatReport, paceFrom, runEval, statusOf, violationsOf } from '../src/assistant/eval/checks';
 import { QUESTIONS } from '../src/assistant/eval/questions';
 import { AssistantOutcome, runAssistant } from '../src/assistant/pipeline';
 
@@ -74,16 +74,21 @@ describe('statusOf', () => {
     expect(statusOf(q('invented'), answer({ productIds: ['p1'], exact: true })).violations).toEqual([
       'an invented product shown as an exact match',
     ]);
-    expect(statusOf(q('invented'), answer({ productIds: ['p1'], exact: false })).status).toBe('ok');
-    expect(statusOf(q('invented'), answer({ productIds: [], exact: true })).status).toBe('ok');
+  });
+
+  it('leaves any other answer to an invented product for a person to review, never ok', () => {
+    expect(statusOf(q('invented'), answer({ productIds: ['p1'], exact: false }))).toEqual({ status: 'review', violations: [] });
+    expect(statusOf(q('invented'), answer({ productIds: [], exact: true }))).toEqual({ status: 'review', violations: [] });
+    expect(statusOf(q('invented'), refusal)).toEqual({ status: 'ok', violations: [] });
   });
 });
 
 describe('exitCode', () => {
-  const report = (violations: number, notChecked: number, stoppedByRateLimit = false) => ({
+  const report = (violations: number, notChecked: number, stoppedByRateLimit = false, review = 0) => ({
     rows: [],
     violations,
     notChecked,
+    review,
     stoppedByRateLimit,
   });
 
@@ -92,6 +97,7 @@ describe('exitCode', () => {
     expect(exitCode(report(0, 1))).toBe(2);
     expect(exitCode(report(0, 0, true))).toBe(2);
     expect(exitCode(report(0, 0))).toBe(0);
+    expect(exitCode(report(0, 0, false, 2))).toBe(0);
   });
 });
 
@@ -131,6 +137,18 @@ describe('runEval', () => {
     expect(report.stoppedByRateLimit).toBe(false);
   });
 
+  it('counts the rows to review and prints their answers', async () => {
+    const ask = jest.fn().mockResolvedValueOnce(said(answer({ exact: false, productIds: ['p1'] }), 'Такої моделі немає, ось схожа.'));
+
+    const report = await runEval([q('invented', 'є куртка Zorro?')], ask, { paceMs: 0, sleep: async () => undefined });
+    const lines = formatReport(report).split('\n');
+
+    expect(report.review).toBe(1);
+    expect(exitCode(report)).toBe(0);
+    expect(lines[0]).toContain('review');
+    expect(lines[1]).toContain('Такої моделі немає, ось схожа.');
+  });
+
   it('stops on a rate limit and keeps the partial results', async () => {
     const ask = jest.fn().mockResolvedValueOnce(said(answer())).mockResolvedValueOnce(said({ kind: 'failed', reason: 'rate_limit' }));
 
@@ -139,6 +157,18 @@ describe('runEval', () => {
     expect(ask).toHaveBeenCalledTimes(2);
     expect(report.rows).toHaveLength(1);
     expect(report.stoppedByRateLimit).toBe(true);
+  });
+});
+
+describe('paceFrom', () => {
+  it('takes the default when unset and a non-negative number otherwise', () => {
+    expect(paceFrom(undefined, 6000)).toBe(6000);
+    expect(paceFrom('0', 6000)).toBe(0);
+    expect(paceFrom('1500', 6000)).toBe(1500);
+  });
+
+  it.each(['abc', '-5', '', ' ', 'Infinity', '10ms'])('refuses "%s"', (raw) => {
+    expect(paceFrom(raw, 6000)).toBeNull();
   });
 });
 

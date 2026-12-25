@@ -2,7 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { prisma } from '@shop-ai/database';
 import { pipelineDeps } from './assistant';
-import { exitCode, formatReport, runEval } from './assistant/eval/checks';
+import { exitCode, formatReport, paceFrom, runEval } from './assistant/eval/checks';
 import { QUESTIONS } from './assistant/eval/questions';
 import { geminiConfig } from './assistant/gemini';
 import { parseModelAnswer } from './assistant/guard';
@@ -30,8 +30,9 @@ async function askRecording(question: string, deps: PipelineDeps) {
 
 /**
  * Runs the question set against the real model. It only reads the catalogue and sends nothing to Telegram.
- * Prints what the model said for every question. Exits 1 on violations, and 2 when it could not finish or a
- * question ended in a technical failure and was not checked.
+ * Prints what the model said for every question. Exits 1 on violations, and 2 when it could not finish, a
+ * question ended in a technical failure and was not checked, or EVAL_PACE_MS is not a non-negative number. Rows
+ * to review do not change the exit code.
  */
 async function main(): Promise<number> {
   const config = geminiConfig(process.env);
@@ -39,7 +40,11 @@ async function main(): Promise<number> {
     console.error('GEMINI_API_KEY is not set; put it in apps/bot/.env.');
     return 2;
   }
-  const paceMs = Number(process.env.EVAL_PACE_MS ?? DEFAULT_PACE_MS);
+  const paceMs = paceFrom(process.env.EVAL_PACE_MS, DEFAULT_PACE_MS);
+  if (paceMs === null) {
+    console.error(`EVAL_PACE_MS must be a non-negative number of milliseconds, got "${process.env.EVAL_PACE_MS}".`);
+    return 2;
+  }
   const deps = pipelineDeps(config);
   console.log(`Asking ${QUESTIONS.length} questions with ${config.model}, ${paceMs} ms apart.`);
 
@@ -49,7 +54,8 @@ async function main(): Promise<number> {
   });
   console.log(formatReport(report));
   console.log(
-    `${report.rows.length}/${QUESTIONS.length} questions, ${report.violations} violation(s), ${report.notChecked} not checked.`,
+    `${report.rows.length}/${QUESTIONS.length} questions, ${report.violations} violation(s), ${report.review} to review, ` +
+      `${report.notChecked} not checked.`,
   );
   if (report.stoppedByRateLimit) {
     console.error(
