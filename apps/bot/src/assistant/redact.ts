@@ -1,8 +1,11 @@
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 const USERNAME = /(?<![\p{L}\p{N}_])@[A-Za-z0-9_]{3,}/gu;
-/** A profile link names a person as a nickname does: "t.me/ivan_petrenko", "instagram.com/ivan.p". */
+/**
+ * A profile link names a person as a nickname does: "t.me/ivan_petrenko", "web.facebook.com/ivan.p", on any
+ * subdomain of the sites, and a Telegram name of its own: "ivan.t.me".
+ */
 const SOCIAL_LINK =
-  /(?<![\p{L}\p{N}.-])(?:https?:\/\/)?(?:www\.|m\.)?(?:t\.me|telegram\.(?:me|dog)|instagram\.com|instagr\.am|facebook\.com|fb\.com|vk\.com|tiktok\.com|x\.com|twitter\.com|threads\.net|wa\.me|viber\.click|youtube\.com|linkedin\.com)\/[^\s,;!?()]*[^\s,;!?().]/giu;
+  /(?<![\p{L}\p{N}.-])(?:https?:\/\/)?(?:(?:[\p{L}\p{N}-]+\.)*(?:t\.me|telegram\.(?:me|dog)|instagram\.com|instagr\.am|facebook\.com|fb\.com|vk\.com|tiktok\.com|x\.com|twitter\.com|threads\.net|wa\.me|viber\.click|youtube\.com|linkedin\.com)\/[^\s,;!?()]*[^\s,;!?().]|(?:[\p{L}\p{N}_-]+\.)+t\.me(?![\p{L}\p{N}_.\/-]))/giu;
 /** Every space and every dash Unicode has, so a phone written with U+202F or "–" reads as one written plainly. */
 const ANY_SPACE = /[\p{Zs}\t]/gu;
 const ANY_DASH = /[\p{Pd}\u2212]/gu;

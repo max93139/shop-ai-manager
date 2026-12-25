@@ -30,6 +30,10 @@ describe('redact', () => {
     ['пишіть https://telegram.me/ivan_petrenko, дякую', 'пишіть [нік], дякую'],
     ['мій інстаграм instagram.com/ivan.petrenko', 'мій інстаграм [нік]'],
     ['замовлення 123 456 789 012', 'замовлення [номер]'],
+    ['мій фейсбук web.facebook.com/ivan.p', 'мій фейсбук [нік]'],
+    ['https://uk-ua.facebook.com/ivan.petrenko', '[нік]'],
+    ['тікток vm.tiktok.com/ZMabc/', 'тікток [нік]'],
+    ['канал ivan.t.me', 'канал [нік]'],
   ])('removes personal data from "%s"', (text, expected) => {
     expect(redact(text)).toBe(expected);
   });
