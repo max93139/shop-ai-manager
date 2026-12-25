@@ -184,6 +184,23 @@ describe('assistant replies', () => {
     expect(deps.matchFaq).not.toHaveBeenCalled();
     expect(deps.assistant?.run).not.toHaveBeenCalled();
   });
+
+  it('gives a question over 500 characters the fallback with contacts when the assistant is off', async () => {
+    const { ctx, replies } = makeCtx('куртка '.repeat(80));
+    await handleFreeText(ctx, makeDeps(undefined));
+
+    expect(replies).toHaveLength(1);
+    expect(replies[0].text).not.toBe(SHORTEN_TEXT);
+    expect(replies[0].text).toContain('+380501112233');
+  });
+
+  it('falls back when the answer is empty without its Markdown', async () => {
+    const { ctx, replies } = makeCtx();
+    await handleFreeText(ctx, makeDeps(makeService(answer({ text: '' }))));
+
+    expect(replies).toHaveLength(1);
+    expect(replies[0].text).toContain('+380501112233');
+  });
 });
 
 describe('assistant limits', () => {

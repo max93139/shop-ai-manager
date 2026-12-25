@@ -156,7 +156,8 @@ async function answerWithAssistant<C extends FreeTextContext>(
       console.error('Assistant named products that were not found:', outcome.dropped.length);
     }
     if (outcome.kind === 'refusal') reply = { text: REFUSAL_TEXT, keyboard: new InlineKeyboard().text('🛍 Каталог', 'cat_list') };
-    else if (outcome.kind === 'answer') reply = await answerReply(outcome, assistant);
+    else if (outcome.kind === 'answer' && outcome.text.trim()) reply = await answerReply(outcome, assistant);
+    else if (outcome.kind === 'answer') console.error('Assistant answer not used:', 'empty');
     else console.error('Assistant answer not used:', outcome.reason);
   } catch (err) {
     console.error('Assistant failed:', describeError(err));
@@ -174,7 +175,7 @@ export async function handleFreeText<C extends FreeTextContext>(ctx: C, deps: As
   if (ctx.chat?.type !== 'private' || ctx.session.checkoutStep !== 'IDLE') return;
   const text = ctx.message?.text?.trim();
   if (!text || text.startsWith('/')) return;
-  if (text.length > MAX_QUESTION) {
+  if (deps.assistant && text.length > MAX_QUESTION) {
     await ctx.reply(SHORTEN_TEXT);
     return;
   }
