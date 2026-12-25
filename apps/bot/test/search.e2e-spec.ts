@@ -179,6 +179,29 @@ describe('searchProducts', () => {
     expect((await search('джинси і кепка')).names).toEqual(['Джинси Slim', 'Кепка Sport']);
   });
 
+  it.each([
+    ['джинси slim і кепка', ['Джинси Slim', 'Кепка Sport']],
+    ['кросівки nike і кепка', ['Кепка Sport', 'Кросівки Nike Air']],
+  ])('narrows only the kind a word of "%s" belongs to', async (question, names) => {
+    expect(await search(question)).toEqual({ exact: true, names });
+  });
+
+  it('narrows each asked kind by its own word', async () => {
+    await addProduct('Outerwear', 'Куртка Nike', [['Black', 'M', 3000, 1]]);
+    await addProduct('Trousers', 'Штани Air', [['Black', 'M', 1300, 1]]);
+
+    expect(await search('куртка nike і штани air')).toEqual({ exact: true, names: ['Куртка Nike', 'Штани Air'] });
+  });
+
+  it('does not let the limit cut an asked kind off', async () => {
+    for (let i = 0; i < 10; i++) await addProduct('Trousers', `Джинси ${i}`, [['Black', '32', 1500, 1]]);
+
+    const { names } = await search('джинси і кепка');
+
+    expect(names).toHaveLength(8);
+    expect(names[7]).toBe('Кепка Sport');
+  });
+
   it('matches colours and categories the dictionary does not know', async () => {
     await addProduct('Аксесуари', 'Ремінь', [['Mustard', 'One size', 300, 1]]);
 

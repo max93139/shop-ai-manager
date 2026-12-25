@@ -68,23 +68,34 @@ async function useDatabaseValues(query: ProductQuery): Promise<void> {
   });
 }
 
-/** Filter of one asked thing; `loose` when its name matched nothing, so the whole category stands in. */
-async function kindFilter({ categories, names }: ProductKind) {
-  if (names.length === 0) return { where: categoryIn(categories), loose: false };
+/** Ids of one asked thing; `loose` when its name matched nothing, so the whole category stands in. */
+async function kindScope({ categories, names }: ProductKind) {
+  const idsOf = async (where: Prisma.ProductWhereInput) =>
+    (await prisma.product.findMany({ where, select: { id: true } })).map((product) => product.id);
 
-  const where: Prisma.ProductWhereInput = { ...categoryIn(categories), id: { in: await idsByName(names) } };
-  const loose = (await prisma.product.count({ where })) === 0;
-  return { where: loose ? categoryIn(categories) : where, loose };
+  if (names.length === 0) return { ids: await idsOf(categoryIn(categories)), loose: false };
+
+  const named = await idsOf({ ...categoryIn(categories), id: { in: await idsByName(names) } });
+  if (named.length > 0) return { ids: named, loose: false };
+  return { ids: await idsOf(categoryIn(categories)), loose: true };
+}
+
+/** Products that all the words name; when there is none, those any of them names, which is `loose`. */
+function meet(matches: string[][]) {
+  const all = matches.reduce((met, next) => met.filter((id) => next.includes(id)));
+  return all.length > 0 ? { ids: all, loose: false } : { ids: [...new Set(matches.flat())], loose: true };
 }
 
 /**
- * Products the question is about, before colour, size, price and stock: `filters` for what was asked and
- * `outside` for products that words name beyond the asked kinds.
+ * Products the question is about, before colour, size, price and stock: `filters` for what was asked, `kinds`
+ * with the ids of each asked thing and `outside` for products that words name beyond the asked kinds.
  */
 async function scopeOf(query: ProductQuery) {
-  const kinds = await Promise.all(query.kinds.map(kindFilter));
+  const kinds = (await Promise.all(query.kinds.map(kindScope))).map((kind) => ({
+    ...kind,
+    matches: [] as string[][],
+  }));
   let loose = kinds.some((kind) => kind.loose);
-  const filters: Prisma.ProductWhereInput[] = kinds.length ? [{ OR: kinds.map((kind) => kind.where) }] : [];
 
   const matches: string[][] = [];
   const outside = new Set<string>();
@@ -98,28 +109,37 @@ async function scopeOf(query: ProductQuery) {
     } else if (kinds.length === 0) {
       matches.push(ids);
     } else {
-      // Only matches of the asked kinds may narrow them: words meeting on another product would leave nothing.
-      const inside = await prisma.product.findMany({
-        where: { AND: [...filters, { id: { in: ids } }] },
-        select: { id: true },
-      });
-      if (inside.length > 0) matches.push(inside.map((product) => product.id));
-      else ids.forEach((id) => outside.add(id));
+      // A word narrows only the kinds it names a product of; the other kinds stay whole.
+      let named = false;
+      for (const kind of kinds) {
+        const inside = kind.ids.filter((id) => ids.includes(id));
+        if (inside.length === 0) continue;
+        kind.matches.push(inside);
+        named = true;
+      }
+      if (!named) ids.forEach((id) => outside.add(id));
     }
   }
+
+  for (const kind of kinds) {
+    if (kind.matches.length === 0) continue;
+    const met = meet(kind.matches);
+    kind.ids = met.ids;
+    loose ||= met.loose;
+  }
+  const filters: Prisma.ProductWhereInput[] = kinds.length
+    ? [{ id: { in: [...new Set(kinds.flatMap((kind) => kind.ids))] } }]
+    : [];
   if (matches.length > 0) {
-    let ids = matches.reduce((all, next) => all.filter((id) => next.includes(id)));
-    if (ids.length === 0) {
-      ids = [...new Set(matches.flat())];
-      loose = true;
-    }
-    filters.push({ id: { in: ids } });
+    const met = meet(matches);
+    filters.push({ id: { in: met.ids } });
+    loose ||= met.loose;
   }
   if (outside.size > 0) loose = true;
   // Colour, size or price alone must not pass for an answer about a thing the shop could not identify.
   if (kinds.length === 0 && matches.length === 0 && unmatched.length > 0) loose = true;
 
-  return { filters, outside: [...outside], loose, unmatched };
+  return { filters, kinds: kinds.map((kind) => new Set(kind.ids)), outside: [...outside], loose, unmatched };
 }
 
 function conditionsOf({ colors, sizes, minPrice, maxPrice, inStock }: ProductQuery): Condition[] {
@@ -179,6 +199,22 @@ function ranked(products: FoundProduct[], conditions: Condition[]): FoundProduct
     .map(({ product }) => product);
 }
 
+/** The first `limit` products in their order, with a place kept for every asked kind among them. */
+function withinLimit(products: FoundProduct[], kinds: Set<string>[], limit: number): FoundProduct[] {
+  const kept = new Set<FoundProduct>();
+  for (const kind of kinds) {
+    if (kept.size === limit) break;
+    if ([...kept].some((product) => kind.has(product.id))) continue;
+    const best = products.find((product) => kind.has(product.id));
+    if (best) kept.add(best);
+  }
+  for (const product of products) {
+    if (kept.size === limit) break;
+    kept.add(product);
+  }
+  return products.filter((product) => kept.has(product));
+}
+
 /** Products of the scope that meet the conditions in one variant; when none does, the closest ones. */
 async function pick(filters: Prisma.ProductWhereInput[], conditions: Condition[]) {
   const oneVariant: Prisma.ProductWhereInput = conditions.length
@@ -203,13 +239,13 @@ export async function searchProducts(question: string): Promise<SearchResult> {
   const query = parseQuery(question);
   await useDatabaseValues(query);
 
-  const { filters, outside, loose, unmatched } = await scopeOf(query);
+  const { filters, kinds, outside, loose, unmatched } = await scopeOf(query);
   const conditions = conditionsOf(query);
   if (filters.length === 0 && conditions.length === 0) return { exact: false, products: [], unmatched };
 
   const asked = await pick(filters, conditions);
   const others = outside.length ? (await pick([{ id: { in: outside } }], conditions)).products : [];
   const room = Math.max(MAX_PRODUCTS - others.length, MAX_PRODUCTS - OUTSIDE_PLACES);
-  const products = [...asked.products.slice(0, room), ...others].slice(0, MAX_PRODUCTS);
+  const products = [...withinLimit(asked.products, kinds, room), ...others].slice(0, MAX_PRODUCTS);
   return { exact: asked.met && !loose, products, unmatched };
 }
