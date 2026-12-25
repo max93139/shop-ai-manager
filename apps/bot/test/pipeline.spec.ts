@@ -37,7 +37,7 @@ const inputOf = (request: GeminiRequest) => JSON.parse(request.input);
 
 describe('buildPrompt', () => {
   it('sends the redacted question and the data as JSON, apart from the instruction', () => {
-    const request = buildPrompt('чорна куртка, мій номер 0671234567', found(), context);
+    const { request } = buildPrompt('чорна куртка, мій номер 0671234567', found(), context);
     const input = inputOf(request);
 
     expect(input.question).toBe('чорна куртка, мій номер [номер]');
@@ -64,14 +64,14 @@ describe('buildPrompt', () => {
   });
 
   it('marks a near match and lists the unknown words as words, not as products', () => {
-    const input = inputOf(buildPrompt('чим відрізняється Arctic', found({ exact: false, unmatched: ['чим', 'відрізняється'] }), context));
+    const input = inputOf(buildPrompt('чим відрізняється Arctic', found({ exact: false, unmatched: ['чим', 'відрізняється'] }), context).request);
     expect(input.match).toBe('closest');
     expect(input.words_not_found_in_catalogue).toEqual(['чим', 'відрізняється']);
     expect(input).not.toHaveProperty('missing_products');
   });
 
   it('says when nothing was found and still sends the rules and the categories', () => {
-    const input = inputOf(buildPrompt('що порадите', found({ exact: false, products: [] }), context));
+    const input = inputOf(buildPrompt('що порадите', found({ exact: false, products: [] }), context).request);
     expect(input.match).toBe('none');
     expect(input.products).toEqual([]);
     expect(input.faq).toHaveLength(1);
@@ -81,7 +81,7 @@ describe('buildPrompt', () => {
   it('caps the descriptions and the FAQ entries', () => {
     const long = { ...parka, description: 'а'.repeat(1000) };
     const faq = Array.from({ length: 30 }, (_, i) => ({ question: `q${i}`, answer: 'б'.repeat(2000) }));
-    const input = inputOf(buildPrompt('куртка', found({ products: [long] }), { faq, categories: [] }));
+    const input = inputOf(buildPrompt('куртка', found({ products: [long] }), { faq, categories: [] }).request);
 
     expect(input.products[0].description.length).toBeLessThanOrEqual(300);
     expect(input.faq).toHaveLength(MAX_FAQ);
@@ -101,6 +101,12 @@ describe('runAssistant', () => {
       dropped: [],
     });
     expect(deps.search).toHaveBeenCalledWith('чорна куртка до 4000');
+  });
+
+  it('sends the request buildPrompt builds', async () => {
+    const { deps, asked } = makeDeps(modelSays({ inScope: true, answer: 'Є.', productIds: [] }));
+    await runAssistant('чорна куртка, мій номер 0671234567', deps);
+    expect(asked).toEqual([buildPrompt('чорна куртка, мій номер 0671234567', found(), context).request]);
   });
 
   it.each([

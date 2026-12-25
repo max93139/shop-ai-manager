@@ -1,6 +1,6 @@
 import type { GeminiFailure, GeminiRequest, GeminiResult } from './gemini';
 import { KnownData, Rejection, checkAnswer, keepFound, parseModelAnswer, plainText } from './guard';
-import { AssistantContext, PromptInput, SYSTEM_INSTRUCTION, promptInput } from './prompt';
+import { AssistantContext, PromptInput, buildPrompt } from './prompt';
 import { withoutPersonalData } from './redact';
 import type { SearchResult } from './search';
 
@@ -40,8 +40,7 @@ export async function runAssistant(question: string, deps: PipelineDeps): Promis
     return { kind: 'failed', reason: 'database' };
   }
 
-  const input = promptInput(question, found, context);
-  const request: GeminiRequest = { systemInstruction: SYSTEM_INSTRUCTION, input: JSON.stringify(input) };
+  const { request, input } = buildPrompt(question, found, context);
   const result = await deps.ask(request);
   if (!result.ok) return { kind: 'failed', reason: result.reason };
 

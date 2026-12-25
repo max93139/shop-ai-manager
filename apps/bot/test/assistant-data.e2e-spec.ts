@@ -67,7 +67,7 @@ describe('assistant data', () => {
   });
 
   it('builds the request for "чорна куртка до 4000" from the catalogue, the description kept as data', async () => {
-    const request = buildPrompt('чорна куртка до 4000', await searchProducts('чорна куртка до 4000'), await loadAssistantContext());
+    const { request } = buildPrompt('чорна куртка до 4000', await searchProducts('чорна куртка до 4000'), await loadAssistantContext());
     const input = JSON.parse(request.input);
 
     expect(input.match).toBe('exact');

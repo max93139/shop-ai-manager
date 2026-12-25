@@ -34,7 +34,7 @@ export const SYSTEM_INSTRUCTION = [
 const cut = (text: string, limit: number) => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`);
 
 /** The data the model gets for one question: the redacted question and the shop's data, capped. */
-export function promptInput(question: string, found: SearchResult, context: AssistantContext) {
+function promptInput(question: string, found: SearchResult, context: AssistantContext) {
   const match = found.products.length === 0 ? 'none' : found.exact ? 'exact' : 'closest';
   return {
     question: redact(question),
@@ -63,7 +63,15 @@ export function promptInput(question: string, found: SearchResult, context: Assi
 
 export type PromptInput = ReturnType<typeof promptInput>;
 
-/** The request for one question: the fixed instruction, and the redacted question with the shop's data as JSON. */
-export function buildPrompt(question: string, found: SearchResult, context: AssistantContext): GeminiRequest {
-  return { systemInstruction: SYSTEM_INSTRUCTION, input: JSON.stringify(promptInput(question, found, context)) };
+/**
+ * The request for one question, the fixed instruction and the redacted question with the shop's data as JSON,
+ * and that data, which the guards check the answer against.
+ */
+export function buildPrompt(
+  question: string,
+  found: SearchResult,
+  context: AssistantContext,
+): { request: GeminiRequest; input: PromptInput } {
+  const input = promptInput(question, found, context);
+  return { request: { systemInstruction: SYSTEM_INSTRUCTION, input: JSON.stringify(input) }, input };
 }
