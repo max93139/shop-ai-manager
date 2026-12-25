@@ -61,8 +61,8 @@ describe('assistant data', () => {
     const offers = await loadOffers([parka, gone, windbreaker]);
 
     expect(offers.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
-      { id: windbreaker, name: 'Куртка вітровка', minPrice: 2500, maxPrice: 2500, inStock: false },
-      { id: parka, name: 'Куртка пуховик Urban', minPrice: 3800, maxPrice: 4500, inStock: true },
+      { id: windbreaker, name: 'Куртка вітровка', minPrice: 2500, maxPrice: 2500, sizesInStock: [] },
+      { id: parka, name: 'Куртка пуховик Urban', minPrice: 3800, maxPrice: 4500, sizesInStock: ['M', 'L'] },
     ]);
   });
 

@@ -42,8 +42,8 @@ function makeService(outcome: AssistantOutcome | Error = answer(), over: Partial
   return {
     run: outcome instanceof Error ? jest.fn().mockRejectedValue(outcome) : jest.fn().mockResolvedValue(outcome),
     offers: jest.fn().mockResolvedValue([
-      { id: 'p1', name: 'Парка Arctic', minPrice: 3999, maxPrice: 3999, inStock: true },
-      { id: 'p3', name: 'Куртка Wind', minPrice: 1200, maxPrice: 1500, inStock: false },
+      { id: 'p1', name: 'Парка Arctic', minPrice: 3999, maxPrice: 3999, sizesInStock: ['M', 'L'] },
+      { id: 'p3', name: 'Куртка Wind', minPrice: 1200, maxPrice: 1500, sizesInStock: [] },
     ]),
     now: () => NOW,
     ...over,
@@ -85,10 +85,18 @@ describe('assistant replies', () => {
     const [reply] = replies;
     expect(reply.other?.parse_mode).toBeUndefined();
     expect(reply.text.startsWith('Є чорна парка.')).toBe(true);
-    expect(reply.text).toContain('Парка Arctic — 3999 ₴, є в наявності');
+    expect(reply.text).toContain('Парка Arctic — 3999 ₴, в наявності: M, L');
     expect(reply.text).toContain('Куртка Wind — від 1200 ₴, немає в наявності');
     expect(reply.text).not.toContain('Точного збігу');
     expect(buttons(reply.other?.reply_markup).map((b) => b.callback_data)).toEqual(['prod_sel_p1', 'prod_sel_p3']);
+  });
+
+  it('lists at most six sizes in stock', async () => {
+    const { ctx, replies } = makeCtx();
+    const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];
+    const offers = [{ id: 'p1', name: 'Парка Arctic', minPrice: 3999, maxPrice: 3999, sizesInStock: sizes }];
+    await handleFreeText(ctx, makeDeps(makeService(answer({ productIds: ['p1'] }), { offers: jest.fn().mockResolvedValue(offers) })));
+    expect(replies[0].text).toContain('Парка Arctic — 3999 ₴, в наявності: XS, S, M, L, XL, XXL…');
   });
 
   it('says plainly that the shown products are only close to what was asked', async () => {
@@ -105,7 +113,7 @@ describe('assistant replies', () => {
       name: 'Дуже довга назва товару '.repeat(20),
       minPrice: 1,
       maxPrice: 1,
-      inStock: true,
+      sizesInStock: ['M'],
     }));
     const service = makeService(answer({ text: 'а'.repeat(1500), productIds: offers.map((o) => o.id) }), { offers: jest.fn().mockResolvedValue(offers) });
 

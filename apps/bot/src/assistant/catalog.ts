@@ -16,11 +16,18 @@ export async function loadAssistantContext(): Promise<AssistantContext> {
   return { faq, categories: categories.map((category) => category.name) };
 }
 
-/** Price range and stock read now, after the model answered; deleted products and those without variants are left out. */
+/**
+ * Price range and the sizes in stock read now, after the model answered; deleted products and those without
+ * variants are left out.
+ */
 export async function loadOffers(ids: string[]): Promise<Offer[]> {
   const products = await prisma.product.findMany({
     where: { id: { in: ids } },
-    select: { id: true, name: true, variants: { select: { price: true, stock: true } } },
+    select: {
+      id: true,
+      name: true,
+      variants: { orderBy: { createdAt: 'asc' }, select: { size: true, price: true, stock: true } },
+    },
   });
   return products
     .filter((product) => product.variants.length > 0)
@@ -31,7 +38,9 @@ export async function loadOffers(ids: string[]): Promise<Offer[]> {
         name: product.name,
         minPrice: Math.min(...prices),
         maxPrice: Math.max(...prices),
-        inStock: product.variants.some((variant) => variant.stock > 0),
+        sizesInStock: [
+          ...new Set(product.variants.filter((variant) => variant.stock > 0).map((variant) => variant.size)),
+        ],
       };
     });
 }

@@ -9,6 +9,7 @@ const MESSAGE_LIMIT = 4096;
 const CALLBACK_LIMIT = 64;
 const LINE_NAME_LIMIT = 80;
 const BUTTON_NAME_LIMIT = 40;
+const SHOWN_SIZES = 6;
 
 export const SHORTEN_TEXT = 'Питання задовге. Напишіть, будь ласка, коротше: до 500 символів.';
 export const REFUSAL_TEXT =
@@ -22,7 +23,8 @@ export interface Offer {
   name: string;
   minPrice: number;
   maxPrice: number;
-  inStock: boolean;
+  /** Sizes with stock, without repeats, in the order the variants were added; empty when nothing is in stock. */
+  sizesInStock: string[];
 }
 
 export interface AssistantService {
@@ -112,6 +114,13 @@ function showTyping(ctx: FreeTextContext): void {
     .catch(() => undefined);
 }
 
+/** "в наявності: M, L" with at most `SHOWN_SIZES` sizes, or "немає в наявності". */
+function stockLine(sizes: string[]): string {
+  if (sizes.length === 0) return 'немає в наявності';
+  const shown = sizes.slice(0, SHOWN_SIZES).join(', ');
+  return `в наявності: ${shown}${sizes.length > SHOWN_SIZES ? '…' : ''}`;
+}
+
 /** The model's text with the products under it, their prices and stock read again from the database. */
 async function answerReply(outcome: Extract<AssistantOutcome, { kind: 'answer' }>, assistant: AssistantService) {
   const offers = outcome.productIds.length > 0 ? await assistant.offers(outcome.productIds) : [];
@@ -122,7 +131,7 @@ async function answerReply(outcome: Extract<AssistantOutcome, { kind: 'answer' }
   const keyboard = new InlineKeyboard();
   const lines = shown.map((offer) => {
     const price = offer.minPrice === offer.maxPrice ? `${offer.minPrice} ₴` : `від ${offer.minPrice} ₴`;
-    const stock = offer.inStock ? 'є в наявності' : 'немає в наявності';
+    const stock = stockLine(offer.sizesInStock);
     const data = `prod_sel_${offer.id}`;
     if (Buffer.byteLength(data) <= CALLBACK_LIMIT) keyboard.text(`🛍 ${cut(offer.name, BUTTON_NAME_LIMIT)}`, data).row();
     return `• ${cut(offer.name, LINE_NAME_LIMIT)} — ${price}, ${stock}`;
