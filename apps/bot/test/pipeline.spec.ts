@@ -128,6 +128,14 @@ describe('runAssistant', () => {
     await expect(runAssistant('чорна парка', deps)).resolves.toMatchObject({ kind: 'answer' });
   });
 
+  it('lets the categories of the context the shop stores in Russian pass the Russian guard', async () => {
+    const { deps } = makeDeps(modelSays({ inScope: true, answer: 'Подивіться категорії: Костюмы, Куртки.', productIds: [] }), {
+      search: jest.fn().mockResolvedValue(found({ exact: false, products: [] })),
+      loadContext: jest.fn().mockResolvedValue({ ...context, categories: ['Костюмы', 'Куртки'] }),
+    });
+    await expect(runAssistant('щось на свято', deps)).resolves.toMatchObject({ kind: 'answer' });
+  });
+
   it('sends the request buildPrompt builds', async () => {
     const { deps, asked } = makeDeps(modelSays({ inScope: true, answer: 'Є.', productIds: [] }));
     await runAssistant('чорна куртка, мій номер 0671234567', deps);

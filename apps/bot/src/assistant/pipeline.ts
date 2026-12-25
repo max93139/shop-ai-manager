@@ -17,7 +17,8 @@ export interface PipelineDeps {
 
 /**
  * Numbers the answer may use: the fields of the shop's data the model got, sizes included, not its ids or the
- * question. Names, brands, categories and colours may be stored in Russian and are exempt from the Russian guard.
+ * question. Names, brands, categories (of the products and of the context) and colours may be stored in Russian and
+ * are exempt from the Russian guard.
  */
 function knownData(input: PromptInput, found: SearchResult): KnownData {
   return {
@@ -25,12 +26,15 @@ function knownData(input: PromptInput, found: SearchResult): KnownData {
     prices: input.products.flatMap((product) => product.variants.map((variant) => variant.price)),
     faq: input.faq.flatMap((entry) => [entry.question, entry.answer]),
     sizes: input.products.flatMap((product) => product.variants.map((variant) => variant.size)),
-    names: found.products.flatMap((product) => [
-      product.name,
-      product.brand,
-      product.category,
-      ...product.variants.map((variant) => variant.color),
-    ]),
+    names: [
+      ...found.products.flatMap((product) => [
+        product.name,
+        product.brand,
+        product.category,
+        ...product.variants.map((variant) => variant.color),
+      ]),
+      ...input.categories,
+    ],
   };
 }
 
