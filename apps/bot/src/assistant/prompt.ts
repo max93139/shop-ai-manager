@@ -6,7 +6,8 @@ export const MAX_FAQ = 12;
 export const MAX_FAQ_QUESTION = 150;
 export const MAX_FAQ_ANSWER = 400;
 const MAX_DESCRIPTION = 300;
-const MAX_VARIANTS = 24;
+/** Variants per product; those in stock go first, so a size the shop has is not left out. */
+const MAX_VARIANTS = 60;
 const MAX_CATEGORIES = 30;
 
 /** What the shop says about itself: the enabled FAQ entries and the category names. */
@@ -28,8 +29,12 @@ export const SYSTEM_INSTRUCTION = [
   'match "exact": товари відповідають питанню. match "closest": точного збігу немає, products лише схожі; скажи про це і не стверджуй, що це саме те, що питали. match "none": товарів не знайдено; відповідай за faq або підкажи категорії з categories.',
   'words_not_found_in_catalogue — слова питання, яких немає в каталозі; це можуть бути звичайні слова питання, а не назви товарів.',
   'Відповідь на правила магазину бери лише з faq. Якщо відповіді немає в даних, порадь звернутися до менеджера.',
+  'variants_complete: false — у товару показано не всі варіанти: не кажи, що розміру чи кольору немає, а порадь глянути картку товару.',
   'productIds — id товарів з products, про які йдеться у відповіді, не більше 5; порожній список, якщо товарів немає.',
 ].join('\n');
+
+const inStockFirst = <V extends { stock: number }>(variants: V[]) =>
+  [...variants].sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0));
 
 const cut = (text: string, limit: number) => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`);
 
@@ -46,12 +51,13 @@ function promptInput(question: string, found: SearchResult, context: AssistantCo
       category: product.category,
       brand: product.brand,
       description: cut(redact(product.description), MAX_DESCRIPTION),
-      variants: product.variants.slice(0, MAX_VARIANTS).map((v) => ({
+      variants: inStockFirst(product.variants).slice(0, MAX_VARIANTS).map((v) => ({
         color: v.color,
         size: v.size,
         price: v.price,
         in_stock: v.stock > 0,
       })),
+      variants_complete: product.variants.length <= MAX_VARIANTS,
     })),
     faq: context.faq.slice(0, MAX_FAQ).map((entry) => ({
       question: cut(entry.question, MAX_FAQ_QUESTION),

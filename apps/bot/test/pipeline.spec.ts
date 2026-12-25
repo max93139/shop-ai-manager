@@ -54,6 +54,7 @@ describe('buildPrompt', () => {
           { color: 'Black', size: 'M', price: 3999, in_stock: true },
           { color: 'Black', size: 'L', price: 3999, in_stock: false },
         ],
+        variants_complete: true,
       },
     ]);
     expect(input.faq).toEqual(context.faq);
@@ -76,6 +77,18 @@ describe('buildPrompt', () => {
     expect(input.products).toEqual([]);
     expect(input.faq).toHaveLength(1);
     expect(input.categories).toHaveLength(2);
+  });
+
+  it('sends the variants in stock first and says when the list is not complete', () => {
+    const sizes = Array.from({ length: 100 }, (_, i) => `S${i}`);
+    const many = { ...parka, variants: sizes.map((size, i) => ({ color: 'Black', size, price: 3999, stock: i >= 90 ? 1 : 0 })) };
+    const [product] = inputOf(buildPrompt('куртка', found({ products: [many] }), context).request).products;
+
+    expect(product.variants.length).toBeGreaterThanOrEqual(48);
+    expect(product.variants.slice(0, 10).map((v: { size: string }) => v.size)).toEqual(sizes.slice(90));
+    expect(product.variants_complete).toBe(false);
+    expect(inputOf(buildPrompt('куртка', found(), context).request).products[0].variants_complete).toBe(true);
+    expect(buildPrompt('куртка', found(), context).request.systemInstruction).toContain('variants_complete');
   });
 
   it('caps the descriptions and the FAQ entries', () => {
