@@ -39,6 +39,7 @@ const sessionWith = (cart: ReturnType<typeof cartItem>[]) => ({
   checkoutStep: 'AWAITING_CONFIRMATION' as const,
   checkoutData,
   quickOrderVariantId: 'kept',
+  assistant: { asked: [1766577600000] },
 });
 
 const order = (cart: ReturnType<typeof cartItem>[], key = '100') =>
@@ -87,7 +88,7 @@ describe('placeOrder', () => {
     await order(cart);
 
     expect(await prisma.order.count()).toBe(1);
-    expect(await storedSession('100')).toEqual({ cart: [], checkoutStep: 'IDLE', checkoutData: {}, quickOrderVariantId: 'kept' });
+    expect(await storedSession('100')).toEqual({ cart: [], checkoutStep: 'IDLE', checkoutData: {}, quickOrderVariantId: 'kept', assistant: { asked: [1766577600000] } });
   });
 
   it('creates no order and keeps the stock and the stored cart when the session cannot be written', async () => {

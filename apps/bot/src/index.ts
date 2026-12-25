@@ -6,13 +6,14 @@ import { searchNpSettlements, getNpWarehouses } from './nova-poshta';
 import { createPrismaSessionStorage } from './session-storage';
 import { createMonobankInvoice } from './monobank';
 import { plainMarkdown, productCaption } from './product-caption';
-import { createAssistant } from './assistant';
+import { PRIVACY_NOTE, createAssistant } from './assistant';
 import { chatSessionKey, useChatSession } from './chat-session';
 import { launchBot } from './launch';
 import { placeOrder, UnavailableItemError } from './place-order';
 import { describeError, handleBotError } from './bot-error';
 import { sendStaffMessage } from './staff-message';
 import { stopOnSignals } from './shutdown';
+import type { AssistantUsage } from './assistant/limits';
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
@@ -56,6 +57,8 @@ export interface SessionData {
   checkoutStep: CheckoutStep;
   checkoutData: CheckoutData;
   quickOrderVariantId?: string;
+  /** Times of the questions sent to the assistant; sessions stored before the limits have none. */
+  assistant?: AssistantUsage;
 }
 
 export type MyContext = Context & SessionFlavor<SessionData>;
@@ -1202,6 +1205,7 @@ async function helpText() {
     `• Для перегляду товарів виберіть 🛍 **Каталог товарів**\n` +
     `• Оберіть категорію ➡️ модель ➡️ колір ➡️ розмір\n` +
     `• Для оформлення замовлення перейдіть у 🛒 **Мій кошик** та заповніть контактні дані\n` +
+    (assistant.enabled ? `• ${PRIVACY_NOTE}\n` : '') +
     (contacts.length
       ? `• Якщо у вас виникли запитання, звертайтесь:\n${contacts.join('\n')}`
       : `• Якщо у вас виникли запитання, наш менеджер завжди на зв'язку.`)
