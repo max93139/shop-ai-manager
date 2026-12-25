@@ -81,6 +81,8 @@ export interface KnownData {
   faq: string[];
   /** What the shop names in its own words, which may be Russian: product names, brands, categories, colours. */
   names: string[];
+  /** Sizes of the variants as the model got them: known plain numbers, never sums. */
+  sizes?: string[];
 }
 
 type Kind = 'percent' | 'measure' | 'money' | 'plain';
@@ -211,6 +213,7 @@ function numbersKnown(answer: string, data: KnownData): boolean {
       .filter((f) => f.kind === 'plain' || f.kind === 'measure')
       .map((f) => f.value),
   );
+  for (const size of data.sizes ?? []) for (const figure of figuresIn(size)) plain.add(figure.value);
   const percents = [...faq, ...products].filter((f) => f.kind === 'percent' && f.neighbours.length > 0);
 
   return figuresIn(answer).every((figure) => {
@@ -237,10 +240,10 @@ function numbersKnown(answer: string, data: KnownData): boolean {
  *
  * Every number of 100 or more, however written, must be a known sum (a product price, or money in the FAQ or a
  * product text) or a plain number of a product text or the FAQ; money in the answer must be a known sum. A body
- * or garment measure is exempt. A smaller number is checked only as money: beside a currency, in a range with
- * one, or after a price word with no number between. A percent, with every end of its range, is known only when
- * the FAQ or a product text has it beside the same word, and a product text not as a discount. The customer's
- * own numbers are never known.
+ * or garment measure is exempt. A variant size the model got is a known plain number, never a sum. A smaller
+ * number is checked only as money: beside a currency, in a range with one, or after a price word with no number
+ * between. A percent, with every end of its range, is known only when the FAQ or a product text has it beside
+ * the same word, and a product text not as a discount. The customer's own numbers are never known.
  */
 export function checkAnswer(answer: string, data: KnownData): Rejection | null {
   const withoutNames = data.names

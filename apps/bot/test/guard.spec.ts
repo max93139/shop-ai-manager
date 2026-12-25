@@ -156,6 +156,26 @@ describe('checkAnswer', () => {
     expect(checkAnswer(answer, cheap)).toBeNull();
   });
 
+  const sized = {
+    products: ['Футболка Kids', 'Kids', 'Дитяча футболка'],
+    prices: [400],
+    faq: [],
+    names: ['Футболка Kids', 'Kids'],
+    sizes: ['104', '110'],
+  };
+
+  it('accepts a size of a found variant as a plain number', () => {
+    expect(checkAnswer('Є розмір 110.', sized)).toBeNull();
+  });
+
+  it('rejects a size that no found variant has', () => {
+    expect(checkAnswer('Є розмір 110.', { ...sized, sizes: ['104', '116'] })).toBe('number');
+  });
+
+  it.each(['Віддамо за 110 грн.', 'Ціна 110'])('never takes a size for a sum in "%s"', (answer) => {
+    expect(checkAnswer(answer, sized)).toBe('number');
+  });
+
   it.each(['Пишіть @shop_sale', 'Деталі на bit.ly/abc', 'Пишіть на sale@shop.ua', 'Дивіться shop.ua'])(
     'rejects the link in "%s"',
     (answer) => {
