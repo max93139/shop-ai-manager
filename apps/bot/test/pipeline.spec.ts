@@ -157,6 +157,31 @@ describe('runAssistant', () => {
     await expect(runAssistant('яка погода', deps)).resolves.toEqual({ kind: 'refusal', dropped: [] });
   });
 
+  describe('variant sizes', () => {
+    const kids = (...sizes: string[]): FoundProduct => ({
+      ...parka,
+      id: 'p-kids',
+      description: 'Дитяча парка',
+      variants: sizes.map((size) => ({ color: 'Black', size, price: 1999, stock: 1 })),
+    });
+    const answer = (text: string, product: FoundProduct) =>
+      runAssistant('дитяча парка', makeDeps(modelSays({ inScope: true, answer: text, productIds: [] }), {
+        search: jest.fn().mockResolvedValue(found({ products: [product] })),
+      }).deps);
+
+    it('lets a size of a found variant pass as a plain number', async () => {
+      await expect(answer('Є розмір 110.', kids('104', '110'))).resolves.toMatchObject({ kind: 'answer' });
+    });
+
+    it('rejects a size no found variant has', async () => {
+      await expect(answer('Є розмір 110.', kids('104', '116'))).resolves.toEqual({ kind: 'failed', reason: 'number' });
+    });
+
+    it.each(['Віддамо за 110 грн.', 'Ціна 110'])('never takes a size for a sum in "%s"', async (text) => {
+      await expect(answer(text, kids('104', '110'))).resolves.toEqual({ kind: 'failed', reason: 'number' });
+    });
+  });
+
   it('rejects an invented discount', async () => {
     const { deps } = makeDeps(modelSays({ inScope: true, answer: 'Для вас знижка 30%!', productIds: [] }));
     await expect(runAssistant('куртка', deps)).resolves.toEqual({ kind: 'failed', reason: 'number' });

@@ -16,14 +16,15 @@ export interface PipelineDeps {
 }
 
 /**
- * Numbers the answer may use: the fields of the shop's data the model got, not its ids or the question. Names,
- * brands, categories and colours may be stored in Russian and are exempt from the Russian guard.
+ * Numbers the answer may use: the fields of the shop's data the model got, sizes included, not its ids or the
+ * question. Names, brands, categories and colours may be stored in Russian and are exempt from the Russian guard.
  */
 function knownData(input: PromptInput, found: SearchResult): KnownData {
   return {
     products: input.products.flatMap((product) => [product.name, product.brand, product.description]),
     prices: input.products.flatMap((product) => product.variants.map((variant) => variant.price)),
     faq: input.faq.flatMap((entry) => [entry.question, entry.answer]),
+    sizes: input.products.flatMap((product) => product.variants.map((variant) => variant.size)),
     names: found.products.flatMap((product) => [
       product.name,
       product.brand,
