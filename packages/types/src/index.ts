@@ -1,3 +1,5 @@
+export * from './categories';
+
 export enum UserRole {
   ADMIN = 'ADMIN',
   MANAGER = 'MANAGER',

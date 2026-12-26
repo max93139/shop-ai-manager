@@ -1,5 +1,7 @@
 /** Ukrainian, Russian and English words for what the catalogue stores as free, mostly English text. */
 
+import { categoryNameUk } from '@shop-ai/types';
+
 /** Adjective endings of hard stems, so that "біл" matches "біла" but not "біля" or "більше". */
 const HARD = '(ий|ій|а|е|і|у|ої|ого|ому|ом|им|ім|ою|их|іх|ими|ый|ая|ое|ые|ие|ой|ей|ую|ым|ыми|ых)';
 /** Endings of the soft stem "син", so that it does not match "сина" or "сину" (a son). */
@@ -36,47 +38,8 @@ export const COLOURS = [
   ),
 ];
 
-const CATEGORY_LABELS = new Map([
-  ['outerwear', 'Верхній одяг'],
-  ['footwear', 'Взуття'],
-  ['headwear', 'Головні убори'],
-  ['knitwear', 'Трикотаж'],
-  ['shirts', 'Сорочки'],
-  ['trousers', 'Штани'],
-  ['dresses', 'Сукні'],
-  ['belts', 'Ремені'],
-  ['bags', 'Сумки'],
-  ['accessories', 'Аксесуари'],
-  ['other', 'Інше'],
-  ['apparel', 'Одяг'],
-  ['clothing', 'Одяг'],
-  ['dress', 'Сукні'],
-  ['shirt', 'Сорочки'],
-  ['tshirts', 'Футболки'],
-  ['tshirt', 'Футболки'],
-  ['pants', 'Штани'],
-  ['trouser', 'Штани'],
-  ['jeans', 'Джинси'],
-  ['shorts', 'Шорти'],
-  ['hoodie', 'Худі'],
-  ['hoodies', 'Худі'],
-  ['sweatshirt', 'Світшоти'],
-  ['sweatshirts', 'Світшоти'],
-  ['jacket', 'Куртки'],
-  ['jackets', 'Куртки'],
-  ['coat', 'Пальта'],
-  ['coats', 'Пальта'],
-  ['suit', 'Костюми'],
-  ['suits', 'Костюми'],
-  ['shoes', 'Взуття'],
-  ['sneakers', 'Кросівки'],
-  ['boots', 'Черевики'],
-  ['bag', 'Сумки'],
-  ['general', 'Загальне'],
-]);
-
-/** The Ukrainian name of a stored category, worded as in the admin panel; an unknown one stays as stored. */
-export const categoryLabel = (name: string): string => CATEGORY_LABELS.get(name.trim().toLowerCase()) ?? name;
+/** The Ukrainian name of a stored category, the same as in the admin panel. */
+export const categoryLabel = categoryNameUk;
 
 export interface KindRule {
   pattern: RegExp;

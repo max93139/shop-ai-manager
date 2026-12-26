@@ -1,3 +1,5 @@
+import { categoryNameUk } from '@shop-ai/types';
+
 export type Language = 'uk' | 'en';
 
 export interface TranslationDictionary {
@@ -490,49 +492,10 @@ export const formatVariantChanges = (added: number, removed: number, lang: Langu
     ? `Variants to add: ${added}, to delete: ${removed}`
     : `Варіантів додасться: ${added}, видалиться: ${removed}`;
 
-const categoryMapUk: Record<string, string> = {
-  outerwear: 'Верхній одяг',
-  knitwear: 'Трикотаж',
-  footwear: 'Взуття',
-  accessories: 'Аксесуари',
-  headwear: 'Головні убори',
-  apparel: 'Одяг',
-  clothing: 'Одяг',
-  dresses: 'Сукні',
-  dress: 'Сукні',
-  shirts: 'Сорочки',
-  shirt: 'Сорочки',
-  tshirts: 'Футболки',
-  tshirt: 'Футболки',
-  pants: 'Штани',
-  trousers: 'Штани',
-  trouser: 'Штани',
-  jeans: 'Джинси',
-  shorts: 'Шорти',
-  hoodie: 'Худі',
-  hoodies: 'Худі',
-  sweatshirt: 'Світшоти',
-  sweatshirts: 'Світшоти',
-  jacket: 'Куртки',
-  jackets: 'Куртки',
-  coat: 'Пальта',
-  coats: 'Пальта',
-  suit: 'Костюми',
-  suits: 'Костюми',
-  shoes: 'Взуття',
-  sneakers: 'Кросівки',
-  boots: 'Черевики',
-  bags: 'Сумки',
-  bag: 'Сумки',
-  general: 'Загальне',
-  other: 'Інше',
-};
-
 export const translateCategory = (category: string, lang: Language): string => {
   if (!category) return '';
   if (lang === 'en') return category;
-  const key = category.trim().toLowerCase();
-  return categoryMapUk[key] || category;
+  return categoryNameUk(category);
 };
 
 const colorMapUk: Record<string, string> = {
