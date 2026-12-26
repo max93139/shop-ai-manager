@@ -5,7 +5,7 @@ import { redact } from './redact';
 import type { SearchResult } from './search';
 
 export const MAX_FAQ: number = FAQ_LIMITS.enabledEntries;
-export const MAX_FAQ_QUESTION = 150;
+export const MAX_FAQ_QUESTION: number = FAQ_LIMITS.question;
 export const MAX_FAQ_ANSWER: number = FAQ_LIMITS.assistantAnswer;
 const MAX_DESCRIPTION = 300;
 /** Variants per product; those in stock go first, so a size the shop has is not left out. */

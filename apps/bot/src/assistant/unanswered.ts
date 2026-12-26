@@ -4,7 +4,7 @@ import { UNANSWERED_RETENTION_DAYS, normalize } from '@shop-ai/types';
 import { describeError } from '../bot-error';
 import { redact, withoutPersonalData } from './redact';
 
-/** Longest question the assistant takes and the bot stores. */
+/** Longest question the bot looks up, sends to the assistant or stores. */
 export const MAX_QUESTION = 500;
 export const CLEANUP_EVERY_MS = 6 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;

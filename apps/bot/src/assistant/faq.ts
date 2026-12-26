@@ -1,12 +1,12 @@
 import { prisma } from '@shop-ai/database';
 import type { FaqEntry } from '@shop-ai/database';
 import { ORDER_PHRASES, normalize } from '@shop-ai/types';
+import { MAX_QUESTION } from './unanswered';
 
 /** Lowest pg_trgm similarity that counts as the same question. A wrong answer is worse than the fallback. */
 export const FAQ_THRESHOLD = 0.7;
 /** How far the best entry must lead the second best; otherwise the question is ambiguous. */
 export const FAQ_MARGIN = 0.15;
-const MAX_TEXT_LENGTH = 500;
 
 export type FaqMatch = { kind: 'faq'; entry: FaqEntry } | { kind: 'orders' };
 
@@ -45,7 +45,7 @@ async function loadCandidates(): Promise<Candidate[]> {
  * two entries are too close to tell apart.
  */
 export async function matchFaq(text: string): Promise<FaqMatch | null> {
-  if (text.length > MAX_TEXT_LENGTH) return null;
+  if (text.length > MAX_QUESTION) return null;
   const query = normalize(text);
   if (!query) return null;
 
