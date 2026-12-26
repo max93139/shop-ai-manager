@@ -84,12 +84,31 @@ describe('error logs', () => {
         throw new Error(`Raw query failed for "${text}"`);
       },
       showMyOrders: async () => true,
+      saveUnanswered: async () => undefined,
       getContacts: async () => null,
       listTopics: async () => [],
       findAnswer: async () => null,
     });
 
     expect(logged()).toContain('FAQ lookup failed');
+    expect(logged()).not.toContain(SECRET);
+  });
+
+  it('keeps the customer question out of a failed save', async () => {
+    const ctx = { chat: { type: 'private' }, message: { text: SECRET }, session: { checkoutStep: 'IDLE' }, reply: async () => true };
+
+    await handleFreeText(ctx, {
+      matchFaq: async () => null,
+      showMyOrders: async () => true,
+      saveUnanswered: async (question) => {
+        throw new Error(`Raw query failed for "${question}"`);
+      },
+      getContacts: async () => null,
+      listTopics: async () => [],
+      findAnswer: async () => null,
+    });
+
+    expect(logged()).toContain('Failed to save an unanswered question');
     expect(logged()).not.toContain(SECRET);
   });
 });

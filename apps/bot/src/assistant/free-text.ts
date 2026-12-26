@@ -6,8 +6,8 @@ import { normalize } from '@shop-ai/types';
 import type { AssistantOutcome } from './pipeline';
 import { parseQuery } from './query';
 import { withoutPersonalData } from './redact';
+import { MAX_QUESTION } from './unanswered';
 
-const MAX_QUESTION = 500;
 const MESSAGE_LIMIT = 4096;
 const CALLBACK_LIMIT = 64;
 const LINE_NAME_LIMIT = 80;
@@ -65,6 +65,8 @@ export interface TopicDeps {
 export interface AssistantDeps<C> extends TopicDeps {
   matchFaq(text: string): Promise<FaqMatch | null>;
   showMyOrders(ctx: C): Promise<unknown>;
+  /** Keeps a question the bot could not answer for the manager. */
+  saveUnanswered(question: string): Promise<unknown>;
   assistant?: AssistantService;
 }
 
@@ -182,29 +184,36 @@ async function answerReply(
 
 /**
  * Asks the assistant within the customer's limits and sends exactly one reply: the answer, the fixed refusal,
- * or the fallback when the assistant fails. Only the reason of a failure is logged.
+ * or the fallback when the assistant fails. Only the reason of a failure is logged. Returns whether the question
+ * is left for a manager: the assistant failed or had no answer in the shop's data.
  */
 async function answerWithAssistant<C extends FreeTextContext>(
   ctx: C,
   text: string,
   deps: AssistantDeps<C>,
   assistant: AssistantService,
-): Promise<void> {
+): Promise<boolean> {
   const now = assistant.now();
   const verdict = checkLimit(ctx.session.assistant?.asked, now);
-  if (verdict !== 'ok') return sendFallback(ctx, deps, verdict === 'minute' ? LIMIT_MINUTE_TEXT : LIMIT_DAY_TEXT);
+  if (verdict !== 'ok') {
+    await sendFallback(ctx, deps, verdict === 'minute' ? LIMIT_MINUTE_TEXT : LIMIT_DAY_TEXT);
+    return false;
+  }
   ctx.session.assistant = { asked: recordQuestion(ctx.session.assistant?.asked, now) };
   showTyping(ctx);
 
   let reply: { text: string; keyboard: InlineKeyboard } | null = null;
+  let needsManager = false;
   try {
     const outcome = await assistant.run(text);
     if (outcome.kind !== 'failed' && outcome.dropped.length > 0) {
       console.error('Assistant named products that were not found:', outcome.dropped.length);
     }
     if (outcome.kind === 'refusal') reply = { text: REFUSAL_TEXT, keyboard: new InlineKeyboard().text('🛍 Каталог', 'cat_list') };
-    else if (outcome.kind === 'answer' && outcome.text.trim()) reply = await answerReply(outcome, text, assistant);
-    else if (outcome.kind === 'answer') console.error('Assistant answer not used:', 'empty');
+    else if (outcome.kind === 'answer' && outcome.text.trim()) {
+      reply = await answerReply(outcome, text, assistant);
+      needsManager = outcome.needsManager;
+    } else if (outcome.kind === 'answer') console.error('Assistant answer not used:', 'empty');
     else console.error('Assistant answer not used:', outcome.reason);
   } catch (err) {
     console.error('Assistant failed:', describeError(err));
@@ -212,11 +221,13 @@ async function answerWithAssistant<C extends FreeTextContext>(
 
   if (reply) await ctx.reply(reply.text, { reply_markup: reply.keyboard });
   else await sendFallback(ctx, deps);
+  return !reply || needsManager;
 }
 
 /**
  * Answers a free-text message from a customer who is not placing an order: a ready answer, their orders,
- * the assistant when it is on, or the fallback. Silent in group chats, during checkout and for commands.
+ * the assistant when it is on, or the fallback. A question left without an answer is saved after the reply.
+ * Silent in group chats, during checkout and for commands.
  */
 export async function handleFreeText<C extends FreeTextContext>(ctx: C, deps: AssistantDeps<C>): Promise<void> {
   if (ctx.chat?.type !== 'private' || ctx.session.checkoutStep !== 'IDLE') return;
@@ -228,20 +239,32 @@ export async function handleFreeText<C extends FreeTextContext>(ctx: C, deps: As
   }
 
   let match: FaqMatch | null = null;
+  let lookupFailed = false;
   try {
     match = await deps.matchFaq(text);
   } catch (err) {
+    lookupFailed = true;
     console.error('FAQ lookup failed:', describeError(err));
   }
 
+  let unanswered = false;
   if (match?.kind === 'faq') {
     await ctx.reply(match.entry.answer);
   } else if (match?.kind === 'orders') {
     await deps.showMyOrders(ctx);
   } else if (deps.assistant) {
-    await answerWithAssistant(ctx, text, deps, deps.assistant);
+    unanswered = await answerWithAssistant(ctx, text, deps, deps.assistant);
   } else {
     await sendFallback(ctx, deps);
+    // After a failed lookup a ready answer may exist.
+    unanswered = !lookupFailed && text.length <= MAX_QUESTION;
+  }
+
+  if (!unanswered) return;
+  try {
+    await deps.saveUnanswered(text);
+  } catch (err) {
+    console.error('Failed to save an unanswered question:', describeError(err));
   }
 }
 

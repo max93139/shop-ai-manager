@@ -13,6 +13,7 @@ import {
 import { GeminiConfig, askGemini, geminiConfig } from './gemini';
 import { PipelineDeps, runAssistant } from './pipeline';
 import { searchProducts } from './search';
+import { saveUnanswered } from './unanswered';
 
 /** Line of the help message while the assistant is on. */
 export const PRIVACY_NOTE =
@@ -44,6 +45,7 @@ export function createAssistant<C extends FreeTextContext>(
   const deps: AssistantDeps<C> = {
     matchFaq,
     showMyOrders,
+    saveUnanswered,
     getContacts: () => getStoreSettings().catch(() => null),
     listTopics: listFaqTopics,
     findAnswer: findFaqAnswer,
