@@ -8,7 +8,7 @@ import { configureApp } from '../src/app.setup';
 /** Empties every table; the admin is re-seeded from env when the app starts. */
 export async function resetDatabase() {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE order_items, orders, product_variants, products, categories, notifications, store_settings, sessions, users CASCADE',
+    'TRUNCATE order_items, orders, product_variants, products, categories, notifications, store_settings, sessions, users, faq_entries, unanswered_questions CASCADE',
   );
 }
 
