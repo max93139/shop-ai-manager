@@ -24,10 +24,9 @@ function uniqueSlug(name: string): string {
 }
 
 function generateSku(size: string, color: string): string {
-  const random = Math.floor(10000 + Math.random() * 90000);
   const cleanSize = size.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'STD';
   const cleanColor = color.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'STD';
-  return `SKU-${cleanSize}-${cleanColor}-${random}`;
+  return `SKU-${cleanSize}-${cleanColor}-${randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
 const variantKey = ({ size, color }: { size: string; color: string }) =>

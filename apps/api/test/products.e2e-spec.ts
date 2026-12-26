@@ -181,6 +181,28 @@ describe('products', () => {
     expect(row.body.status).toBe('active');
   });
 
+  it('keeps SKUs unique for the same size and color even when Math.random repeats', async () => {
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const body = { category: 'Одяг', price: 1000, selectedSizes: ['M'], selectedColors: ['Black'] };
+      const first = await create({ ...body, name: 'Кепка' }).expect(201);
+      const second = await create({ ...body, name: 'Шапка' }).expect(201);
+
+      const added = { variants: { create: [{ size: 'S', color: 'Black', stock: 1 }], update: [], delete: [] } };
+      const skus: string[] = [];
+      for (const { id } of [first.body, second.body]) {
+        await request(app.getHttpServer()).patch(`/products/${id}`).set(auth).send(added).expect(200);
+        const res = await request(app.getHttpServer()).get(`/products/${id}`).set(auth).expect(200);
+        skus.push(...res.body.variants.map((v: { sku: string }) => v.sku));
+      }
+
+      expect(new Set(skus).size).toBe(4);
+      for (const sku of skus) expect(sku).toMatch(/^SKU-[SM]-BLACK-[0-9A-F]{8}$/);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
   describe('full product editing', () => {
     type Variant = { id: string; sku: string; size: string; color: string; price: number; stock: number };
 
