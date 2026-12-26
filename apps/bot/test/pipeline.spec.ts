@@ -84,6 +84,14 @@ describe('buildPrompt', () => {
     expect(input.products[0].category).toBe('Accessories');
   });
 
+  it('asks to say first whether the named size or colour is in stock', () => {
+    const { systemInstruction } = buildPrompt('чорна парка M', found(), context).request;
+
+    expect(systemInstruction).toContain('спершу прямо скажи, чи є саме такий варіант у наявності');
+    expect(systemInstruction).toContain('variants[].in_stock');
+    expect(systemInstruction).toContain('variants_complete: false — у товару показано не всі варіанти');
+  });
+
   it('marks a near match and lists the unknown words as words, not as products', () => {
     const input = inputOf(buildPrompt('чим відрізняється Arctic', found({ exact: false, unmatched: ['чим', 'відрізняється'] }), context).request);
     expect(input.match).toBe('closest');
