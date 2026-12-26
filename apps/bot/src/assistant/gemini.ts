@@ -42,8 +42,9 @@ export const ANSWER_SCHEMA = {
     inScope: { type: 'boolean' },
     answer: { type: 'string' },
     productIds: { type: 'array', items: { type: 'string' } },
+    needsManager: { type: 'boolean' },
   },
-  required: ['inScope', 'answer', 'productIds'],
+  required: ['inScope', 'answer', 'productIds', 'needsManager'],
 };
 
 /** Request body of the Interactions API; `store: false` keeps Google from storing the request. */

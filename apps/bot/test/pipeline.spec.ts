@@ -178,6 +178,7 @@ describe('runAssistant', () => {
       productIds: ['p-parka'],
       exact: true,
       dropped: [],
+      needsManager: false,
     });
     expect(deps.search).toHaveBeenCalledWith('чорна куртка до 4000');
   });
@@ -224,6 +225,13 @@ describe('runAssistant', () => {
     const { deps } = makeDeps(modelSays({ inScope: true, answer: 'Є дві парки.', productIds: ['p-invented', 'p-parka'] }));
     const outcome = await runAssistant('куртка', deps);
     expect(outcome).toMatchObject({ kind: 'answer', productIds: ['p-parka'], dropped: ['p-invented'] });
+  });
+
+  it('passes on that the answer needs a manager without changing its text', async () => {
+    const answer = 'Про подарункову упаковку запитайте менеджера.';
+    const { deps } = makeDeps(modelSays({ inScope: true, answer, productIds: [], needsManager: true }));
+    await expect(runAssistant('чи є подарункова упаковка', deps)).resolves.toMatchObject({ kind: 'answer', text: answer, needsManager: true });
+    expect(buildPrompt('куртка', found(), context).request.systemInstruction).toContain('needsManager: true');
   });
 
   it('refuses with no model text when the question is out of scope', async () => {

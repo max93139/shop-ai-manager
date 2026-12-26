@@ -35,6 +35,7 @@ const answer = (over: Partial<Extract<AssistantOutcome, { kind: 'answer' }>> = {
   productIds: ['p1', 'p2', 'p3'],
   exact: true,
   dropped: [],
+  needsManager: false,
   ...over,
 });
 

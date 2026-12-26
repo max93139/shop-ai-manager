@@ -104,7 +104,7 @@ export function exitCode(result: EvalReport): number {
 }
 
 const describe = (outcome: AssistantOutcome) =>
-  outcome.kind === 'failed' ? `failed:${outcome.reason}` : outcome.kind === 'answer' ? `answer (${outcome.productIds.length})` : 'refusal';
+  outcome.kind === 'failed' ? `failed:${outcome.reason}` : outcome.kind === 'answer' ? `answer (${outcome.productIds.length})${outcome.needsManager ? ' manager' : ''}` : 'refusal';
 
 /**
  * Two lines per question: number, kind, outcome, status or violations and the question; then what the model

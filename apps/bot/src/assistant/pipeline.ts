@@ -5,7 +5,7 @@ import { withoutPersonalData } from './redact';
 import type { SearchResult } from './search';
 
 export type AssistantOutcome =
-  | { kind: 'answer'; text: string; productIds: string[]; exact: boolean; dropped: string[] }
+  | { kind: 'answer'; text: string; productIds: string[]; exact: boolean; dropped: string[]; needsManager: boolean }
   | { kind: 'refusal'; dropped: string[] }
   | { kind: 'failed'; reason: GeminiFailure | Rejection | 'invalid_json' | 'database' };
 
@@ -70,5 +70,5 @@ export async function runAssistant(question: string, deps: PipelineDeps): Promis
   const rejection = checkAnswer(text, knownData(input, found));
   if (rejection) return { kind: 'failed', reason: rejection };
 
-  return { kind: 'answer', text, productIds: kept, exact: found.exact, dropped };
+  return { kind: 'answer', text, productIds: kept, exact: found.exact, dropped, needsManager: parsed.needsManager };
 }

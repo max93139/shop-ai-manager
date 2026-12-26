@@ -53,7 +53,8 @@ describe('askGemini', () => {
       response_format: { type: 'text', mime_type: 'application/json' },
       generation_config: { thinking_level: 'minimal' },
     });
-    expect(body.response_format.schema.required).toEqual(['inScope', 'answer', 'productIds']);
+    expect(body.response_format.schema.required).toEqual(['inScope', 'answer', 'productIds', 'needsManager']);
+    expect(body.response_format.schema.properties.needsManager).toEqual({ type: 'boolean' });
     expect(body.generation_config.max_output_tokens).toBeGreaterThan(0);
     expect(body).not.toHaveProperty('generation_config.temperature');
     expect(body).not.toHaveProperty('generation_config.top_k');
