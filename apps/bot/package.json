@@ -9,7 +9,8 @@
     "lint": "tsc --noEmit",
     "check-types": "tsc --noEmit",
     "test": "jest --config jest.config.js",
-    "test:e2e": "jest --config jest.e2e.config.js --runInBand"
+    "test:e2e": "jest --config jest.e2e.config.js --runInBand",
+    "eval:assistant": "ts-node src/eval-assistant.ts"
   },
   "dependencies": {
     "@grammyjs/runner": "2.0.3",
