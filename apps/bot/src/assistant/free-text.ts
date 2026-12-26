@@ -261,6 +261,12 @@ export async function handleFreeText<C extends FreeTextContext>(ctx: C, deps: As
 
   // After a failed lookup a ready answer may exist.
   if (!unanswered || lookupFailed) return;
+  if (!deps.assistant) {
+    // The assistant counts its own questions; without it the same limits keep one chat from flooding the table.
+    const now = Date.now();
+    if (checkLimit(ctx.session.assistant?.asked, now) !== 'ok') return;
+    ctx.session.assistant = { asked: recordQuestion(ctx.session.assistant?.asked, now) };
+  }
   try {
     await deps.saveUnanswered(text);
   } catch (err) {

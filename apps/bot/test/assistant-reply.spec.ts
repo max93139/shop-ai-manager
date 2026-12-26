@@ -242,7 +242,6 @@ describe('assistant replies', () => {
 
     expect(replies).toHaveLength(1);
     expect(replies[0].text).toContain('+380501112233');
-    expect(ctx.session.assistant).toBeUndefined();
   });
 
   it('asks to shorten a question over 500 characters without asking anyone', async () => {
@@ -319,6 +318,29 @@ describe('unanswered questions', () => {
     const deps = makeDeps(service, over);
     await handleFreeText({ ...makeCtx(QUESTION).ctx, ...ctxOver }, deps);
     expect(deps.saveUnanswered).not.toHaveBeenCalled();
+  });
+
+  it('saves at most five questions a minute with the assistant off and still sends the fallback', async () => {
+    const { ctx, replies } = makeCtx(QUESTION);
+    const deps = makeDeps(undefined);
+
+    for (let i = 0; i < 6; i++) await handleFreeText(ctx, deps);
+
+    expect(deps.saveUnanswered).toHaveBeenCalledTimes(5);
+    expect(ctx.session.assistant?.asked).toHaveLength(5);
+    expect(replies).toHaveLength(6);
+    expect(replies[5]).toEqual(replies[0]);
+  });
+
+  it('saves nothing after 30 questions in 24 hours with the assistant off', async () => {
+    const asked = Array.from({ length: 30 }, (_, i) => Date.now() - (i + 1) * 30 * 60_000);
+    const { ctx, replies } = makeCtx(QUESTION, { checkoutStep: 'IDLE', assistant: { asked } });
+    const deps = makeDeps(undefined);
+
+    await handleFreeText(ctx, deps);
+
+    expect(deps.saveUnanswered).not.toHaveBeenCalled();
+    expect(replies).toHaveLength(1);
   });
 
   it('does not save when the reply was not sent', async () => {
