@@ -1,3 +1,4 @@
+import { categoryLabel } from './dictionary';
 import type { GeminiRequest } from './gemini';
 import { redact } from './redact';
 import type { SearchResult } from './search';
@@ -29,6 +30,7 @@ export const SYSTEM_INSTRUCTION = [
   'match "exact": товари відповідають питанню. match "closest": точного збігу немає, products лише схожі; скажи про це і не стверджуй, що це саме те, що питали. match "none": товарів не знайдено; відповідай за faq або підкажи категорії з categories.',
   'words_not_found_in_catalogue — слова питання, яких немає в каталозі; це можуть бути звичайні слова питання, а не назви товарів.',
   'Відповідь на правила магазину бери лише з faq. Якщо відповіді немає в даних, порадь звернутися до менеджера.',
+  'Якщо в питанні названо розмір, колір чи наявність, спершу прямо скажи, чи є саме такий варіант у наявності за variants[].in_stock, а вже потім решту. Виняток — правило про variants_complete нижче.',
   'variants_complete: false — у товару показано не всі варіанти: не кажи, що розміру чи кольору немає, а порадь глянути картку товару.',
   'productIds — id товарів з products, про які йдеться у відповіді, не більше 5; порожній список, якщо товарів немає.',
 ].join('\n');
@@ -48,7 +50,7 @@ function promptInput(question: string, found: SearchResult, context: AssistantCo
     products: found.products.map((product) => ({
       id: product.id,
       name: product.name,
-      category: product.category,
+      category: categoryLabel(product.category),
       brand: product.brand,
       description: cut(redact(product.description), MAX_DESCRIPTION),
       variants: inStockFirst(product.variants).slice(0, MAX_VARIANTS).map((v) => ({
@@ -63,7 +65,7 @@ function promptInput(question: string, found: SearchResult, context: AssistantCo
       question: cut(entry.question, MAX_FAQ_QUESTION),
       answer: cut(entry.answer, MAX_FAQ_ANSWER),
     })),
-    categories: context.categories.slice(0, MAX_CATEGORIES),
+    categories: [...new Set(context.categories.map(categoryLabel))].slice(0, MAX_CATEGORIES),
   };
 }
 

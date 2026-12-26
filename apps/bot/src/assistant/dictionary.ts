@@ -36,6 +36,48 @@ export const COLOURS = [
   ),
 ];
 
+const CATEGORY_LABELS = new Map([
+  ['outerwear', 'Верхній одяг'],
+  ['footwear', 'Взуття'],
+  ['headwear', 'Головні убори'],
+  ['knitwear', 'Трикотаж'],
+  ['shirts', 'Сорочки'],
+  ['trousers', 'Штани'],
+  ['dresses', 'Сукні'],
+  ['belts', 'Ремені'],
+  ['bags', 'Сумки'],
+  ['accessories', 'Аксесуари'],
+  ['other', 'Інше'],
+  ['apparel', 'Одяг'],
+  ['clothing', 'Одяг'],
+  ['dress', 'Сукні'],
+  ['shirt', 'Сорочки'],
+  ['tshirts', 'Футболки'],
+  ['tshirt', 'Футболки'],
+  ['pants', 'Штани'],
+  ['trouser', 'Штани'],
+  ['jeans', 'Джинси'],
+  ['shorts', 'Шорти'],
+  ['hoodie', 'Худі'],
+  ['hoodies', 'Худі'],
+  ['sweatshirt', 'Світшоти'],
+  ['sweatshirts', 'Світшоти'],
+  ['jacket', 'Куртки'],
+  ['jackets', 'Куртки'],
+  ['coat', 'Пальта'],
+  ['coats', 'Пальта'],
+  ['suit', 'Костюми'],
+  ['suits', 'Костюми'],
+  ['shoes', 'Взуття'],
+  ['sneakers', 'Кросівки'],
+  ['boots', 'Черевики'],
+  ['bag', 'Сумки'],
+  ['general', 'Загальне'],
+]);
+
+/** The Ukrainian name of a stored category, worded as in the admin panel; an unknown one stays as stored. */
+export const categoryLabel = (name: string): string => CATEGORY_LABELS.get(name.trim().toLowerCase()) ?? name;
+
 export interface KindRule {
   pattern: RegExp;
   categories: string[];
