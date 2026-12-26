@@ -143,6 +143,32 @@ describe('matchFaq', () => {
   });
 });
 
+describe('changes made while the bot runs', () => {
+  it('uses an entry created, edited, disabled and deleted on the next question', async () => {
+    const question = 'Чи є подарункова упаковка';
+    const answer = async () => {
+      const match = await matchFaq(question);
+      return match?.kind === 'faq' ? match.entry.answer : null;
+    };
+    expect(await answer()).toBeNull();
+
+    const { id } = await prisma.faqEntry.create({ data: { question, phrases: [], answer: 'Так' } });
+    expect(await answer()).toBe('Так');
+
+    await prisma.faqEntry.update({ where: { id }, data: { answer: 'Так, 50 грн' } });
+    expect(await answer()).toBe('Так, 50 грн');
+
+    await prisma.faqEntry.update({ where: { id }, data: { enabled: false } });
+    expect(await answer()).toBeNull();
+
+    await prisma.faqEntry.update({ where: { id }, data: { enabled: true } });
+    expect(await answer()).toBe('Так, 50 грн');
+
+    await prisma.faqEntry.delete({ where: { id } });
+    expect(await answer()).toBeNull();
+  });
+});
+
 describe('topic buttons', () => {
   it('lists the enabled built-in entries in a fixed order', async () => {
     expect((await listFaqTopics()).map((t) => t.slug)).toEqual(['delivery', 'payment', 'returns', 'sizes']);
