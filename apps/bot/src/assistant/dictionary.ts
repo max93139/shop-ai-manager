@@ -51,7 +51,18 @@ export interface KindRule {
 const category = (pattern: RegExp, name: string): KindRule => ({ pattern, categories: [name], names: [] });
 const item = (pattern: RegExp, categories: string[], ...names: string[]): KindRule => ({ pattern, categories, names });
 
+/** A category the shop may hold under its English name or its Ukrainian one. */
+const bilingual = (pattern: RegExp, name: string): KindRule => ({
+  pattern,
+  categories: [name, categoryNameUk(name)],
+  names: [],
+});
+
 export const KINDS: KindRule[] = [
+  bilingual(/^(сукн(я|і|ю|ею|ям|ями|ях)|суконь|плать(е|я|ев|ю|ем|ям|ями|ях)|платт(я|ю|ям|ями|ях))$/, 'Dresses'),
+  bilingual(/^(ремінь|ремен(ь|я|ю|ем|і|ів|ям|ями|ях)|ремн(я|ю|ем|и|ей|ям|ями|ях)|пояс(а|и|ы|ів|ов|ом|ам|ами|ах)?)$/, 'Belts'),
+  bilingual(/^(сумк(а|и|у|е|і|ы|ою|ой|ам|ами|ах)|сумок|сумці|сумочк(а|и|у|е|ою|ой|ам|ами|ах)|сумочок|сумочці)$/, 'Bags'),
+  bilingual(/^(аксесуар|аксессуар)/, 'Accessories'),
   category(/^(взутт|обув|footwear|shoes)/, 'Footwear'),
   category(/^(куртк|курток|курточ|верхн|outerwear|jacket)/, 'Outerwear'),
   category(/^(штан|брюк|брюч|trousers|pants)/, 'Trousers'),

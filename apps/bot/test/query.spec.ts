@@ -119,6 +119,26 @@ describe('parseQuery: sizes', () => {
   });
 });
 
+describe('parseQuery: dresses, belts, bags and accessories', () => {
+  it.each([
+    ['Dresses', 'Сукні', 'сукня сукні суконь сукню сукнею платье платья платьев платьем плаття'],
+    ['Belts', 'Ремені', 'ремінь ремені ременів ременя ремень ремня ремни ремней пояс пояси поясов'],
+    ['Bags', 'Сумки', 'сумка сумки сумок сумку сумкою сумочка'],
+    ['Accessories', 'Аксесуари', 'аксесуар аксесуари аксесуарів аксессуар аксессуары'],
+  ])('reads the words for %s', (stored, ukrainian, words) => {
+    for (const word of words.split(' ')) {
+      expect({ word, kinds: parseQuery(word).kinds }).toEqual({ word, kinds: [kind([stored, ukrainian])] });
+    }
+  });
+
+  it.each(['сума', 'суми', 'сумніваюсь', 'платити', 'платёж', 'платить', 'пояснення', 'поясница', 'ремонт', 'сукно'])(
+    'reads no product from "%s"',
+    (word) => {
+      expect(parseQuery(word).kinds).toEqual([]);
+    },
+  );
+});
+
 describe('parseQuery: prices', () => {
   it.each([
     ['до 1000', { maxPrice: 1000 }],

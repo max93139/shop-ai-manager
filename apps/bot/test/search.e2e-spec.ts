@@ -147,9 +147,30 @@ describe('searchProducts', () => {
     expect(names[7]).toBe('Кепка Sport');
   });
 
+  it.each(['сумка до 1500', 'є червона сукня?', 'платье до 1000', 'ремінь', 'аксесуари чорні'])(
+    'finds nothing for "%s" while the shop has no such category',
+    async (question) => {
+      expect(await search(question)).toEqual({ exact: false, names: [] });
+    },
+  );
+
+  it('is not exact when one of the asked kinds has no products', async () => {
+    const result = await search('джинси і сумка');
+
+    expect(result).toEqual({ exact: false, names: ['Джинси Slim'] });
+  });
+
+  it('finds the products of the stored category by a Ukrainian or Russian word', async () => {
+    await addProduct('Dresses', 'Vesna', [['Red', 'M', 1400, 1]]);
+    await addProduct('Bags', 'Tote', [['Black', 'One size', 900, 1]]);
+
+    expect(await search('є червона сукня?')).toEqual({ exact: true, names: ['Vesna'] });
+    expect(await search('сумка до 1500')).toEqual({ exact: true, names: ['Tote'] });
+  });
+
   it.each([
-    ['сукня червона', ['сукня']],
-    ['сукня чорна', ['сукня']],
+    ['спідниця червона', ['спідниця']],
+    ['спідниця чорна', ['спідниця']],
     ['спідниця M', ['спідниця']],
     ['подарунок хлопцю до 1000 грн', ['подарунок', 'хлопцю']],
   ])('is not exact when nothing of "%s" names a product of the shop', async (question, unmatched) => {

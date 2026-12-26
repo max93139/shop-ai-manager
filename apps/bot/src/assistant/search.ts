@@ -68,12 +68,15 @@ async function useDatabaseValues(query: ProductQuery): Promise<void> {
   });
 }
 
-/** Ids of one asked thing; `loose` when its name matched nothing, so the whole category stands in. */
+/** Ids of one asked thing; `loose` when the whole category stands in for its name, or the shop has none of it. */
 async function kindScope({ categories, names }: ProductKind) {
   const idsOf = async (where: Prisma.ProductWhereInput) =>
     (await prisma.product.findMany({ where, select: { id: true } })).map((product) => product.id);
 
-  if (names.length === 0) return { ids: await idsOf(categoryIn(categories)), loose: false };
+  if (names.length === 0) {
+    const ids = await idsOf(categoryIn(categories));
+    return { ids, loose: ids.length === 0 };
+  }
 
   const named = await idsOf({ ...categoryIn(categories), id: { in: await idsByName(names) } });
   if (named.length > 0) return { ids: named, loose: false };

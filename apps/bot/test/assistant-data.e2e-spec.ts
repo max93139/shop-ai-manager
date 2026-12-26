@@ -79,7 +79,7 @@ describe('assistant data', () => {
 
 describe('the request body for a question with personal data', () => {
   it.each([
-    ['є сукня? пишіть на ivan.petrenko@gmail.com', ['ivan', 'petrenko', 'gmail', '.com', '@'], ['сукня', 'пишіть']],
+    ['є спідниця? пишіть на ivan.petrenko@gmail.com', ['ivan', 'petrenko', 'gmail', '.com', '@'], ['спідниця', 'пишіть']],
     ['плащ, мій нік @ivan_shop', ['ivan', 'shop', '@'], ['плащ', 'мій', 'нік']],
   ])('holds no part of it for "%s"', async (question, parts, unmatched) => {
     const asked: GeminiRequest[] = [];
