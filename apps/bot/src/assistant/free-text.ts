@@ -256,11 +256,11 @@ export async function handleFreeText<C extends FreeTextContext>(ctx: C, deps: As
     unanswered = await answerWithAssistant(ctx, text, deps, deps.assistant);
   } else {
     await sendFallback(ctx, deps);
-    // After a failed lookup a ready answer may exist.
-    unanswered = !lookupFailed && text.length <= MAX_QUESTION;
+    unanswered = text.length <= MAX_QUESTION;
   }
 
-  if (!unanswered) return;
+  // After a failed lookup a ready answer may exist.
+  if (!unanswered || lookupFailed) return;
   try {
     await deps.saveUnanswered(text);
   } catch (err) {

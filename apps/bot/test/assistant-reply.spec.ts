@@ -307,6 +307,8 @@ describe('unanswered questions', () => {
     ['a ready answer', undefined, matched({ kind: 'faq', entry: { answer: 'НП' } }), {}],
     ['the orders', undefined, matched({ kind: 'orders' }), {}],
     ['a failed lookup with the assistant off', undefined, failedLookup, {}],
+    ['a failed lookup and a failed assistant', makeService({ kind: 'failed', reason: 'timeout' }), failedLookup, {}],
+    ['a failed lookup and an answer that needs a manager', makeService(answer({ needsManager: true })), failedLookup, {}],
     ['a question over the limit', makeService(), {}, { session: limited }],
     ['an order being placed', undefined, {}, { session: { checkoutStep: 'AWAITING_PHONE' } }],
     ['a group chat', undefined, {}, { chat: { type: 'group' } }],
