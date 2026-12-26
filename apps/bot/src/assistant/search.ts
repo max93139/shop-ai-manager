@@ -2,7 +2,7 @@ import { brandOf, prisma } from '@shop-ai/database';
 import type { Prisma } from '@shop-ai/database';
 import { descriptionOf } from '../product-caption';
 import { ATTRIBUTE_PREPOSITIONS, WHOLE_CATEGORY_WORDS } from './dictionary';
-import { normalize } from './normalize';
+import { normalize } from '@shop-ai/types';
 import { ProductKind, ProductQuery, parseQuery } from './query';
 
 const MAX_PRODUCTS = 8;

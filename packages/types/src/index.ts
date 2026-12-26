@@ -1,4 +1,6 @@
 export * from './categories';
+export * from './faq';
+export * from './normalize';
 
 export enum UserRole {
   ADMIN = 'ADMIN',

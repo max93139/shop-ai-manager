@@ -1,6 +1,6 @@
 import { prisma } from '@shop-ai/database';
 import type { FaqEntry } from '@shop-ai/database';
-import { normalize } from './normalize';
+import { ORDER_PHRASES, normalize } from '@shop-ai/types';
 
 /** Lowest pg_trgm similarity that counts as the same question. A wrong answer is worse than the fallback. */
 export const FAQ_THRESHOLD = 0.7;
@@ -9,17 +9,6 @@ export const FAQ_MARGIN = 0.15;
 const MAX_TEXT_LENGTH = 500;
 
 export type FaqMatch = { kind: 'faq'; entry: FaqEntry } | { kind: 'orders' };
-
-/** Ways to ask about one's orders. They compete with the FAQ entries in the same comparison. */
-export const ORDER_PHRASES = [
-  'де моє замовлення',
-  'де моя посилка',
-  'статус замовлення',
-  'де мій заказ',
-  'где мой заказ',
-  'где моя посылка',
-  'статус заказа',
-];
 
 /** Topic buttons: only entries with these slugs get one, in this order. */
 export const TOPIC_LABELS: Record<string, string> = {

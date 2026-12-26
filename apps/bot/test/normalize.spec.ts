@@ -1,4 +1,4 @@
-import { normalize } from '../src/assistant/normalize';
+import { normalize } from '@shop-ai/types';
 
 describe('normalize', () => {
   it('lowercases and trims', () => {

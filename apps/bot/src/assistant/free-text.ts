@@ -2,7 +2,7 @@ import { InlineKeyboard } from 'grammy';
 import { describeError } from '../bot-error';
 import type { FaqMatch } from './faq';
 import { checkLimit, recordQuestion } from './limits';
-import { normalize } from './normalize';
+import { normalize } from '@shop-ai/types';
 import type { AssistantOutcome } from './pipeline';
 import { parseQuery } from './query';
 import { withoutPersonalData } from './redact';
