@@ -168,6 +168,71 @@ describe('faq', () => {
     expect(await prisma.faqEntry.count({ where: { enabled: true } })).toBe(FAQ_LIMITS.enabledEntries);
   });
 
+  it('drops a stored phrase that the new question repeats', async () => {
+    const entry = await create({ phrases: ['пакування', 'коробка'] }).expect(201);
+    const updated = await patch(entry.body.id, { question: 'Пакування?' }).expect(200);
+    expect(updated.body.phrases).toEqual(['коробка']);
+  });
+
+  it.each([
+    ['another entry', 'Доставка'],
+    ['the "my orders" phrases', ORDER_PHRASES[0]],
+  ])('edits and disables an entry that clashes with %s, but does not enable it', async (_, text) => {
+    await prisma.faqEntry.create({ data: { question: 'Доставка', phrases: [], answer: 'так' } });
+    const clashing = await prisma.faqEntry.create({ data: { question: 'окреме', phrases: [text], answer: 'так' } });
+
+    await patch(clashing.id, { answer: 'інакше', enabled: true }).expect(200);
+    await patch(clashing.id, { enabled: false }).expect(200);
+    await patch(clashing.id, { answer: 'ще раз' }).expect(200);
+    const res = await patch(clashing.id, { enabled: true }).expect(409);
+    expect(res.body).toMatchObject({ code: 'FAQ_DUPLICATE', text });
+
+    await patch(clashing.id, { phrases: [], enabled: true }).expect(200);
+  });
+
+  it('answers 200 or 404 when an update races a delete', async () => {
+    for (let round = 0; round < 20; round++) {
+      const entry = await prisma.faqEntry.create({ data: { question: `гонка ${round}`, phrases: [], answer: 'так' } });
+      const [updated, removed] = await Promise.all([
+        patch(entry.id, { question: `нова гонка ${round}` }),
+        request(server()).delete(`/faq/${entry.id}`).set(auth),
+      ]);
+      expect([200, 404]).toContain(updated.status);
+      expect(removed.status).toBe(200);
+    }
+  });
+
+  it('makes a delete wait for the FAQ write lock', async () => {
+    const entry = await create().expect(201);
+    let settled = false;
+    let removal: Promise<{ status: number }> | undefined;
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('faq_entries'))`;
+      removal = request(server())
+        .delete(`/faq/${entry.body.id}`)
+        .set(auth)
+        .then((res) => {
+          settled = true;
+          return res;
+        });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(settled).toBe(false);
+    });
+    expect((await removal)?.status).toBe(200);
+  });
+
+  it('keeps parallel enables within the enabled limit', async () => {
+    await seedEnabled(FAQ_LIMITS.enabledEntries - 1);
+    const disabled = await Promise.all(
+      Array.from({ length: 4 }, (_, i) =>
+        prisma.faqEntry.create({ data: { question: `вимкнене ${i}`, phrases: [], answer: 'так', enabled: false } }),
+      ),
+    );
+    const results = await Promise.all(disabled.map((entry) => patch(entry.id, { enabled: true })));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409, 409]);
+    expect(await prisma.faqEntry.count({ where: { enabled: true } })).toBe(FAQ_LIMITS.enabledEntries);
+  });
+
   it('creates an entry from a question and removes the question', async () => {
     const source = await question('Чи є подарункова упаковка');
     const kept = await question('інше питання');

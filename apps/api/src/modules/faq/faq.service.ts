@@ -94,7 +94,10 @@ export class FaqService {
     });
   }
 
-  /** Only the texts sent are checked, so an entry that already clashes can still be disabled or re-answered. */
+  /**
+   * Only the texts sent are checked, so an entry that already clashes can still be disabled or re-answered.
+   * Enabling checks all of its texts, because an active clash stops the bot from matching them.
+   */
   async update(id: string, { question, answer, enabled, ...dto }: UpdateFaqDto) {
     if (question !== undefined) assertHasWords(question);
 
@@ -102,17 +105,22 @@ export class FaqService {
       const current = await tx.faqEntry.findUnique({ where: { id } });
       if (!current) throw new NotFoundException('FAQ entry not found');
 
-      const phrases = dto.phrases && uniquePhrases(question ?? current.question, dto.phrases);
-      const texts = [...(question === undefined ? [] : [question]), ...(phrases ?? [])];
+      const nextQuestion = question ?? current.question;
+      const sentPhrases = dto.phrases && uniquePhrases(nextQuestion, dto.phrases);
+      const phrases = sentPhrases ?? (question === undefined ? undefined : uniquePhrases(question, current.phrases));
+      const enabling = enabled === true && !current.enabled;
+      const texts = enabling
+        ? [nextQuestion, ...(phrases ?? current.phrases)]
+        : [...(question === undefined ? [] : [question]), ...(sentPhrases ?? [])];
       if (texts.length > 0) await assertFree(tx, texts, id);
-      if (enabled && !current.enabled) await assertRoomForEnabled(tx);
+      if (enabling) await assertRoomForEnabled(tx);
 
       return toResponse(await tx.faqEntry.update({ where: { id }, data: { question, phrases, answer, enabled } }));
     });
   }
 
   async remove(id: string) {
-    const result = await prisma.faqEntry.deleteMany({ where: { id } });
+    const result = await withFaqLock((tx) => tx.faqEntry.deleteMany({ where: { id } }));
     if (result.count === 0) throw new NotFoundException('FAQ entry not found');
     return { success: true };
   }
