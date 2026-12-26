@@ -3,6 +3,7 @@ import { describeError } from '../bot-error';
 import type { FaqMatch } from './faq';
 import { checkLimit, recordQuestion } from './limits';
 import type { AssistantOutcome } from './pipeline';
+import { parseQuery } from './query';
 
 const MAX_QUESTION = 500;
 const MESSAGE_LIMIT = 4096;
@@ -25,6 +26,8 @@ export interface Offer {
   maxPrice: number;
   /** Sizes with stock, without repeats, in the order the variants were added; empty when nothing is in stock. */
   sizesInStock: string[];
+  /** Every colour of the product, spelled as first stored, with its sizes in stock. */
+  colours: { color: string; sizesInStock: string[] }[];
 }
 
 export interface AssistantService {
@@ -114,15 +117,35 @@ function showTyping(ctx: FreeTextContext): void {
     .catch(() => undefined);
 }
 
-/** "в наявності: M, L" with at most `SHOWN_SIZES` sizes, or "немає в наявності". */
-function stockLine(sizes: string[]): string {
-  if (sizes.length === 0) return 'немає в наявності';
-  const shown = sizes.slice(0, SHOWN_SIZES).join(', ');
-  return `в наявності: ${shown}${sizes.length > SHOWN_SIZES ? '…' : ''}`;
+/** "M, L" with at most `SHOWN_SIZES` sizes. */
+function sizeList(sizes: string[]): string {
+  return `${sizes.slice(0, SHOWN_SIZES).join(', ')}${sizes.length > SHOWN_SIZES ? '…' : ''}`;
+}
+
+/**
+ * The stock of the asked colours the product has, each named; otherwise the sizes of all colours, marked as such
+ * when more than one colour is in stock.
+ */
+function stockLine({ sizesInStock, colours }: Offer, asked: Set<string>): string {
+  const none = 'немає в наявності';
+  const named = colours.filter((colour) => asked.has(colour.color.toLowerCase()));
+  if (named.length > 0) {
+    return named.map((c) => `${c.color}: ${c.sizesInStock.length > 0 ? sizeList(c.sizesInStock) : none}`).join('; ');
+  }
+  if (sizesInStock.length === 0) return none;
+  const mixed = colours.filter((colour) => colour.sizesInStock.length > 0).length > 1;
+  return `в наявності${mixed ? ' (в різних кольорах)' : ''}: ${sizeList(sizesInStock)}`;
 }
 
 /** The model's text with the products under it, their prices and stock read again from the database. */
-async function answerReply(outcome: Extract<AssistantOutcome, { kind: 'answer' }>, assistant: AssistantService) {
+async function answerReply(
+  outcome: Extract<AssistantOutcome, { kind: 'answer' }>,
+  question: string,
+  assistant: AssistantService,
+) {
+  // Colour names only the database knows are left among the unknown words.
+  const { colors, words } = parseQuery(question);
+  const asked = new Set([...colors, ...words]);
   const offers = outcome.productIds.length > 0 ? await assistant.offers(outcome.productIds) : [];
   const byId = new Map(offers.map((offer) => [offer.id, offer]));
   // A product deleted since the search is missing from the fresh read and is left out.
@@ -131,7 +154,7 @@ async function answerReply(outcome: Extract<AssistantOutcome, { kind: 'answer' }
   const keyboard = new InlineKeyboard();
   const lines = shown.map((offer) => {
     const price = offer.minPrice === offer.maxPrice ? `${offer.minPrice} ₴` : `від ${offer.minPrice} ₴`;
-    const stock = stockLine(offer.sizesInStock);
+    const stock = stockLine(offer, asked);
     const data = `prod_sel_${offer.id}`;
     if (Buffer.byteLength(data) <= CALLBACK_LIMIT) keyboard.text(`🛍 ${cut(offer.name, BUTTON_NAME_LIMIT)}`, data).row();
     return `• ${cut(offer.name, LINE_NAME_LIMIT)} — ${price}, ${stock}`;
@@ -165,7 +188,7 @@ async function answerWithAssistant<C extends FreeTextContext>(
       console.error('Assistant named products that were not found:', outcome.dropped.length);
     }
     if (outcome.kind === 'refusal') reply = { text: REFUSAL_TEXT, keyboard: new InlineKeyboard().text('🛍 Каталог', 'cat_list') };
-    else if (outcome.kind === 'answer' && outcome.text.trim()) reply = await answerReply(outcome, assistant);
+    else if (outcome.kind === 'answer' && outcome.text.trim()) reply = await answerReply(outcome, text, assistant);
     else if (outcome.kind === 'answer') console.error('Assistant answer not used:', 'empty');
     else console.error('Assistant answer not used:', outcome.reason);
   } catch (err) {
