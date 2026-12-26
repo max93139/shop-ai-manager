@@ -113,7 +113,30 @@ describe('assistant replies', () => {
   };
   const oneColour = { ...twoColours, sizesInStock: ['M'], colours: [{ color: 'White', sizesInStock: ['M'] }] };
 
+  const oneInStock = {
+    ...oneColour,
+    colours: [
+      { color: 'White', sizesInStock: ['M'] },
+      { color: 'Olive', sizesInStock: [] },
+    ],
+  };
+  const soldOut = { ...oneInStock, sizesInStock: [], colours: [{ color: 'White', sizesInStock: [] }] };
+  const mixed = 'в наявності (в різних кольорах): L, M, S';
+
   it.each([
+    ['парка', oneInStock, 'White: M'],
+    ['чорна парка', oneInStock, 'White: M'],
+    ['чорна парка', soldOut, 'немає в наявності'],
+    ['не чорна парка', twoColours, mixed],
+    ['парка крім чорної', twoColours, mixed],
+    ['куртка кроме черной', twoColours, mixed],
+    ['парка окрім чорної', twoColours, mixed],
+    ['не темно-синя парка', oneColour, 'в наявності: M'],
+    ['не чорна, а біла парка', twoColours, mixed],
+    ['парка крім mustard', twoColours, mixed],
+    ['не чорна парка', oneInStock, 'White: M'],
+    ['не дорожче 4000 чорна парка', twoColours, 'Black: L, S'],
+    ['парка, мій нік @black_fox', twoColours, mixed],
     ['чорна парка M', twoColours, 'Black: L, S'],
     ['белая парка', twoColours, 'White: M'],
     ['парка mustard', twoColours, 'Mustard: немає в наявності'],
@@ -121,7 +144,7 @@ describe('assistant replies', () => {
     ['парка', twoColours, 'в наявності (в різних кольорах): L, M, S'],
     ['червона парка', twoColours, 'в наявності (в різних кольорах): L, M, S'],
     ['парка', oneColour, 'в наявності: M'],
-    ['чорна парка', oneColour, 'в наявності: M'],
+    ['чорна парка', oneColour, 'White: M'],
   ])('shows the stock of the colour "%s" asks about', async (question, offer, stock) => {
     const { ctx, replies } = makeCtx(question);
     const offers = jest.fn().mockResolvedValue([offer]);
