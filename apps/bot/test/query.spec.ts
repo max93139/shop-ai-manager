@@ -131,6 +131,31 @@ describe('parseQuery: dresses, belts, bags and accessories', () => {
     }
   });
 
+  it.each([
+    'з поясом',
+    'із поясом',
+    'зі сумкою',
+    'с ремнем',
+    'со сумкой',
+    'на ремені',
+    'по пояс',
+    'під пояс',
+    'до сукні',
+    'без пояса',
+  ])('ignores "%s", which names an attribute', (phrase) => {
+    expect(parseQuery(`парка ${phrase}`)).toMatchObject({ kinds: [kind('Outerwear', 'парка', 'parka')], words: [] });
+  });
+
+  it.each([
+    ['ремінь', ['Belts']],
+    ['є пояси?', ['Belts']],
+    ['сумка і ремінь', ['Bags', 'Belts']],
+    ['сумка на ремені', ['Bags']],
+    ['сумка з ремнем', ['Bags']],
+  ])('asks for the things "%s" names itself', (text, stored) => {
+    expect(parseQuery(text).kinds.map((k) => k.categories[0])).toEqual(stored);
+  });
+
   it.each(['сума', 'суми', 'сумніваюсь', 'платити', 'платёж', 'платить', 'пояснення', 'поясница', 'ремонт', 'сукно'])(
     'reads no product from "%s"',
     (word) => {

@@ -168,6 +168,41 @@ describe('searchProducts', () => {
     expect(await search('сумка до 1500')).toEqual({ exact: true, names: ['Tote'] });
   });
 
+  it('does not ask for a belt that only describes the thing', async () => {
+    expect(await search('парка з поясом')).toEqual({ exact: true, names: ['Парка Winter'] });
+  });
+
+  it.each([
+    ['є плаття?', 'Плаття', 'Vesna'],
+    ['платья', 'Плаття', 'Vesna'],
+    ['ремінь', 'Пояси', 'Classic'],
+    ['є сукня?', 'Other', 'Сукня Vesna'],
+    ['пояс', 'Other', 'Шкіряний ремінь'],
+    ['сумку', 'Other', 'Сумка на ремені'],
+    ['аксессуары', 'Other', 'Аксесуар для волосся'],
+  ])('finds "%s" by name in category "%s" while its own categories are empty', async (question, category, name) => {
+    await addProduct(category, name, [['Black', 'M', 700, 1]]);
+
+    expect(await search(question)).toEqual({ exact: true, names: [name] });
+  });
+
+  it.each([
+    ['ремінь', 'Куртка з поясом'],
+    ['ремінь', 'Сумка на ремені'],
+    ['пояс', 'Поясна сумка'],
+  ])('does not take "%s" from the name "%s"', async (question, name) => {
+    await addProduct('Other', name, [['Black', 'M', 700, 1]]);
+
+    expect(await search(question)).toEqual({ exact: false, names: [] });
+  });
+
+  it('does not look at names while a category of the kind has products', async () => {
+    await addProduct('Bags', 'Tote', [['Black', 'M', 900, 1]]);
+    await addProduct('Other', 'Сумка стара', [['Black', 'M', 700, 1]]);
+
+    expect(await search('сумка')).toEqual({ exact: true, names: ['Tote'] });
+  });
+
   it.each([
     ['спідниця червона', ['спідниця']],
     ['спідниця чорна', ['спідниця']],

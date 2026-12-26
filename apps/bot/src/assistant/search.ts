@@ -1,6 +1,8 @@
 import { brandOf, prisma } from '@shop-ai/database';
 import type { Prisma } from '@shop-ai/database';
 import { descriptionOf } from '../product-caption';
+import { ATTRIBUTE_PREPOSITIONS, WHOLE_CATEGORY_WORDS } from './dictionary';
+import { normalize } from './normalize';
 import { ProductKind, ProductQuery, parseQuery } from './query';
 
 const MAX_PRODUCTS = 8;
@@ -68,13 +70,28 @@ async function useDatabaseValues(query: ProductQuery): Promise<void> {
   });
 }
 
+/** Ids of products whose own name or category name has the word, other than as an attribute. */
+async function idsCalled(word: RegExp): Promise<string[]> {
+  const called = (name: string) =>
+    normalize(name)
+      .replace(/ё/g, 'е')
+      .split(' ')
+      .some((token, i, tokens) => word.test(token) && !ATTRIBUTE_PREPOSITIONS.has(tokens[i - 1]));
+  const products = await prisma.product.findMany({
+    select: { id: true, name: true, category: { select: { name: true } } },
+  });
+  return products.filter((p) => called(p.name) || called(p.category.name)).map((p) => p.id);
+}
+
 /** Ids of one asked thing; `loose` when the whole category stands in for its name, or the shop has none of it. */
 async function kindScope({ categories, names }: ProductKind) {
   const idsOf = async (where: Prisma.ProductWhereInput) =>
     (await prisma.product.findMany({ where, select: { id: true } })).map((product) => product.id);
 
   if (names.length === 0) {
-    const ids = await idsOf(categoryIn(categories));
+    let ids = await idsOf(categoryIn(categories));
+    const word = WHOLE_CATEGORY_WORDS.get(categories[0]);
+    if (ids.length === 0 && word) ids = await idsCalled(word);
     return { ids, loose: ids.length === 0 };
   }
 
