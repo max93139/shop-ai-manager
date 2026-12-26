@@ -7,6 +7,7 @@ import { createPrismaSessionStorage } from './session-storage';
 import { createMonobankInvoice } from './monobank';
 import { plainMarkdown, productCaption } from './product-caption';
 import { PRIVACY_NOTE, createAssistant } from './assistant';
+import { startCleanup } from './assistant/unanswered';
 import { chatSessionKey, useChatSession } from './chat-session';
 import { launchBot } from './launch';
 import { placeOrder, UnavailableItemError } from './place-order';
@@ -1281,5 +1282,9 @@ if (token) {
   handle.finished.catch((err) => {
     console.error('Failed to start Telegram Bot:', describeError(err));
   });
-  stopOnSignals(handle, () => prisma.$disconnect());
+  const stopCleanup = startCleanup();
+  stopOnSignals(handle, () => {
+    stopCleanup();
+    return prisma.$disconnect();
+  });
 }
