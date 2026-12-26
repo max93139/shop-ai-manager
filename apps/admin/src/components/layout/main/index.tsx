@@ -14,6 +14,7 @@ import ChannelPublisher from './ChannelPublisher';
 import AIAssistant from './AIAssistant';
 import Notifications from './Notifications';
 import Settings from './Settings';
+import Faq from './Faq';
 
 interface MainProps {
   children?: ReactNode;
@@ -50,6 +51,8 @@ export default function Main({ children }: MainProps) {
         return <AIAssistant />;
       case '/notifications':
         return <Notifications />;
+      case '/faq':
+        return <Faq />;
       case '/staff':
         return <Settings />;
       case '/settings':

@@ -22,6 +22,7 @@ import {
   ArrowRight,
   Loader2,
   Clock,
+  MessageCircleQuestion,
 } from 'lucide-react';
 import { useTranslation } from '@/hooks/useTranslation';
 import { formatMoney } from '@/utils/format';
@@ -154,6 +155,7 @@ export default function CommandPaletteModal({ isOpen, onClose }: CommandPaletteM
       { id: 'p-an', title: t.analytics, href: '/analytics', icon: <BarChart3 className="h-4 w-4" /> },
       { id: 'p-bot', title: t.telegramBot, href: '/telegram-bot', icon: <Bot className="h-4 w-4" /> },
       { id: 'p-ai', title: t.smartAssistant, href: '/ai-assistant', icon: <Workflow className="h-4 w-4" /> },
+      { id: 'p-faq', title: t.faqTitle, href: '/faq', icon: <MessageCircleQuestion className="h-4 w-4" /> },
       { id: 'p-not', title: t.notifications, href: '/notifications', icon: <Bell className="h-4 w-4" /> },
       { id: 'p-set', title: t.settings, href: '/settings', icon: <Settings className="h-4 w-4" /> },
       {

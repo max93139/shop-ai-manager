@@ -12,6 +12,7 @@ import {
   Bell,
   Settings,
   ShoppingBag,
+  MessageCircleQuestion,
 } from 'lucide-react';
 import SidebarItem from './SidebarItem';
 import { useAuth } from '../../../provider/authProvider';
@@ -108,6 +109,7 @@ export default function Sidebar() {
               badge={language === 'uk' ? 'Скоро' : 'Soon'}
             />
             <SidebarItem label={t.smartAssistant} href="/ai-assistant" icon={<Workflow className="h-[17px] w-[17px]" />} />
+            <SidebarItem label={t.faqTitle} href="/faq" icon={<MessageCircleQuestion className="h-[17px] w-[17px]" />} />
           </div>
 
           {/* System Group */}
