@@ -65,7 +65,7 @@ function promptInput(question: string, found: SearchResult, context: AssistantCo
       question: cut(entry.question, MAX_FAQ_QUESTION),
       answer: cut(entry.answer, MAX_FAQ_ANSWER),
     })),
-    categories: context.categories.slice(0, MAX_CATEGORIES).map(categoryLabel),
+    categories: [...new Set(context.categories.map(categoryLabel))].slice(0, MAX_CATEGORIES),
   };
 }
 

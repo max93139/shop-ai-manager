@@ -80,6 +80,37 @@ describe('buildPrompt', () => {
     for (const name of stored) expect(request.input).not.toContain(name);
   });
 
+  it('labels every other category the admin panel translates', () => {
+    const labels = {
+      apparel: 'Одяг', clothing: 'Одяг', dress: 'Сукні', shirt: 'Сорочки', tshirts: 'Футболки', tshirt: 'Футболки',
+      pants: 'Штани', trouser: 'Штани', jeans: 'Джинси', shorts: 'Шорти', hoodie: 'Худі', hoodies: 'Худі',
+      sweatshirt: 'Світшоти', sweatshirts: 'Світшоти', jacket: 'Куртки', jackets: 'Куртки', coat: 'Пальта',
+      coats: 'Пальта', suit: 'Костюми', suits: 'Костюми', shoes: 'Взуття', sneakers: 'Кросівки', boots: 'Черевики',
+      bag: 'Сумки', general: 'Загальне',
+    };
+    const products = Object.keys(labels).map((category) => ({ ...parka, category }));
+    const input = inputOf(buildPrompt('що є', found({ products }), context).request);
+
+    expect(input.products.map((p: { category: string }) => p.category)).toEqual(Object.values(labels));
+  });
+
+  it('trims a stored category for the lookup and keeps an unknown one exactly as stored', () => {
+    const categories = [' Shoes ', ' Swimwear '];
+    const products = categories.map((category) => ({ ...parka, category }));
+    const input = inputOf(buildPrompt('що є', found({ products }), { faq: [], categories }).request);
+
+    expect(input.categories).toEqual(['Взуття', ' Swimwear ']);
+    expect(input.products.map((p: { category: string }) => p.category)).toEqual(['Взуття', ' Swimwear ']);
+  });
+
+  it('lists a shared label once and caps the labels, not the stored names', () => {
+    const unknown = Array.from({ length: 30 }, (_, i) => `c${i}`);
+    const categories = ['Footwear', 'Pants', 'Shoes', 'Trousers', ...unknown];
+    const input = inputOf(buildPrompt('що є', found(), { faq: [], categories }).request);
+
+    expect(input.categories).toEqual(['Взуття', 'Штани', ...unknown.slice(0, 28)]);
+  });
+
   it('matches a stored category in any case and sends an unknown one as stored', () => {
     const categories = ['footwear', 'Swimwear', 'Костюмы', 'constructor'];
     const products = [{ ...parka, category: 'Swimwear' }];
