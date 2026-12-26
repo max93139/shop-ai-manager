@@ -125,37 +125,23 @@ function sizeList(sizes: string[]): string {
 }
 
 const TURNS_AWAY = new Set(['не', 'крім', 'окрім', 'кроме']);
-const SHADE = /^(темно|світло|светло)$/;
-
-interface AskedColours {
-  /** Colour names as the shop may store them; empty when the question turns a colour away: "крім чорної". */
-  asked: Set<string>;
-  /** Whether a colour the dictionary knows is asked for, even one no product has. */
-  named: boolean;
-}
-
-/** `stored` are the colour names of the shown products, lowercase. */
-function askedColours(question: string, stored: Set<string>): AskedColours {
+/**
+ * Colour names, as the shop may store them, that the question asks for; none when it turns anything away
+ * ("крім чорної"), so the line never narrows to a refused colour.
+ */
+function askedColours(question: string): Set<string> {
   const text = withoutPersonalData(question);
+  if (normalize(text).split(' ').some((token) => TURNS_AWAY.has(token))) return new Set();
   // Colour names only the database knows are left among the unknown words.
   const { colors, words } = parseQuery(text);
-  const tokens = normalize(text)
-    .split(' ')
-    .filter((token) => !SHADE.test(token));
-  const turnedAway = tokens.some((token, i) => {
-    if (!TURNS_AWAY.has(token)) return false;
-    const next = parseQuery(tokens[i + 1] ?? '');
-    return next.colors.length > 0 || next.words.some((word) => stored.has(word));
-  });
-  if (turnedAway) return { asked: new Set(), named: false };
-  return { asked: new Set([...colors, ...words]), named: colors.length > 0 };
+  return new Set([...colors, ...words]);
 }
 
 /**
- * The stock of the asked colours the product has, each named. Otherwise the only colour in stock is named when
- * the product has others or another colour was asked for, and sizes of several colours are marked as such.
+ * The stock of the asked colours the product has, each named. Otherwise the only colour in stock is named, and
+ * sizes of several colours are marked as such.
  */
-function stockLine({ sizesInStock, colours }: Offer, { asked, named }: AskedColours): string {
+function stockLine({ sizesInStock, colours }: Offer, asked: Set<string>): string {
   const none = 'немає в наявності';
   const matched = colours.filter((colour) => asked.has(colour.color.toLowerCase()));
   if (matched.length > 0) {
@@ -163,9 +149,8 @@ function stockLine({ sizesInStock, colours }: Offer, { asked, named }: AskedColo
   }
   if (sizesInStock.length === 0) return none;
   const stocked = colours.filter((colour) => colour.sizesInStock.length > 0);
-  if (stocked.length === 1 && (colours.length > 1 || named)) return `${stocked[0].color}: ${sizeList(sizesInStock)}`;
-  const mixed = stocked.length > 1 ? ' (в різних кольорах)' : '';
-  return `в наявності${mixed}: ${sizeList(sizesInStock)}`;
+  if (stocked.length === 1) return `${stocked[0].color}: ${sizeList(sizesInStock)}`;
+  return `в наявності (в різних кольорах): ${sizeList(sizesInStock)}`;
 }
 
 /** The model's text with the products under it, their prices and stock read again from the database. */
@@ -179,13 +164,12 @@ async function answerReply(
   // A product deleted since the search is missing from the fresh read and is left out.
   const shown = outcome.productIds.flatMap((id) => byId.get(id) ?? []);
 
-  const stored = new Set(shown.flatMap((offer) => offer.colours.map((c) => c.color.toLowerCase())));
-  const colours = askedColours(question, stored);
+  const asked = askedColours(question);
 
   const keyboard = new InlineKeyboard();
   const lines = shown.map((offer) => {
     const price = offer.minPrice === offer.maxPrice ? `${offer.minPrice} ₴` : `від ${offer.minPrice} ₴`;
-    const stock = stockLine(offer, colours);
+    const stock = stockLine(offer, asked);
     const data = `prod_sel_${offer.id}`;
     if (Buffer.byteLength(data) <= CALLBACK_LIMIT) keyboard.text(`🛍 ${cut(offer.name, BUTTON_NAME_LIMIT)}`, data).row();
     return `• ${cut(offer.name, LINE_NAME_LIMIT)} — ${price}, ${stock}`;
