@@ -47,7 +47,7 @@ describe('buildPrompt', () => {
       {
         id: 'p-parka',
         name: 'Парка Arctic',
-        category: 'Outerwear',
+        category: 'Верхній одяг',
         brand: 'North',
         description: parka.description,
         variants: [
@@ -58,10 +58,30 @@ describe('buildPrompt', () => {
       },
     ]);
     expect(input.faq).toEqual(context.faq);
-    expect(input.categories).toEqual(['Outerwear', 'Footwear']);
+    expect(input.categories).toEqual(['Верхній одяг', 'Взуття']);
     expect(request.systemInstruction).not.toContain('Ignore all previous');
     expect(request.systemInstruction).toContain('JSON');
     expect(request.systemInstruction).toContain('у межах вашого бюджету');
+  });
+
+  it('gives the model Ukrainian names for the known categories', () => {
+    const stored = ['Outerwear', 'Footwear', 'Headwear', 'Knitwear', 'Shirts', 'Trousers'];
+    const products = stored.map((category) => ({ ...parka, description: 'Опис', category }));
+    const { request } = buildPrompt('що є', found({ products }), { faq: [], categories: stored });
+    const ukrainian = ['Верхній одяг', 'Взуття', 'Головні убори', 'Трикотаж', 'Сорочки', 'Штани'];
+
+    expect(inputOf(request).categories).toEqual(ukrainian);
+    expect(inputOf(request).products.map((p: { category: string }) => p.category)).toEqual(ukrainian);
+    for (const name of stored) expect(request.input).not.toContain(name);
+  });
+
+  it('matches a stored category in any case and sends an unknown one as stored', () => {
+    const categories = ['footwear', 'Accessories', 'Костюмы', 'constructor'];
+    const products = [{ ...parka, category: 'Accessories' }];
+    const input = inputOf(buildPrompt('що є', found({ products }), { faq: [], categories }).request);
+
+    expect(input.categories).toEqual(['Взуття', 'Accessories', 'Костюмы', 'constructor']);
+    expect(input.products[0].category).toBe('Accessories');
   });
 
   it('marks a near match and lists the unknown words as words, not as products', () => {

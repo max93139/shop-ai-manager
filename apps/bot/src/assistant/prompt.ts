@@ -1,3 +1,4 @@
+import { categoryLabel } from './dictionary';
 import type { GeminiRequest } from './gemini';
 import { redact } from './redact';
 import type { SearchResult } from './search';
@@ -48,7 +49,7 @@ function promptInput(question: string, found: SearchResult, context: AssistantCo
     products: found.products.map((product) => ({
       id: product.id,
       name: product.name,
-      category: product.category,
+      category: categoryLabel(product.category),
       brand: product.brand,
       description: cut(redact(product.description), MAX_DESCRIPTION),
       variants: inStockFirst(product.variants).slice(0, MAX_VARIANTS).map((v) => ({
@@ -63,7 +64,7 @@ function promptInput(question: string, found: SearchResult, context: AssistantCo
       question: cut(entry.question, MAX_FAQ_QUESTION),
       answer: cut(entry.answer, MAX_FAQ_ANSWER),
     })),
-    categories: context.categories.slice(0, MAX_CATEGORIES),
+    categories: context.categories.slice(0, MAX_CATEGORIES).map(categoryLabel),
   };
 }
 

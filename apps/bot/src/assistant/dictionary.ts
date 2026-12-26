@@ -36,6 +36,18 @@ export const COLOURS = [
   ),
 ];
 
+const CATEGORY_LABELS = new Map([
+  ['outerwear', 'Верхній одяг'],
+  ['footwear', 'Взуття'],
+  ['headwear', 'Головні убори'],
+  ['knitwear', 'Трикотаж'],
+  ['shirts', 'Сорочки'],
+  ['trousers', 'Штани'],
+]);
+
+/** The Ukrainian name of a stored category, worded as in the admin panel; an unknown one stays as stored. */
+export const categoryLabel = (name: string): string => CATEGORY_LABELS.get(name.toLowerCase()) ?? name;
+
 export interface KindRule {
   pattern: RegExp;
   categories: string[];
