@@ -65,10 +65,15 @@ describe('buildPrompt', () => {
   });
 
   it('gives the model Ukrainian names for the known categories', () => {
-    const stored = ['Outerwear', 'Footwear', 'Headwear', 'Knitwear', 'Shirts', 'Trousers'];
+    // CATEGORIES of the admin product form.
+    const stored = [
+      'Outerwear', 'Knitwear', 'Trousers', 'Shirts', 'Dresses', 'Footwear', 'Headwear', 'Belts', 'Bags', 'Accessories', 'Other',
+    ];
     const products = stored.map((category) => ({ ...parka, description: 'Опис', category }));
     const { request } = buildPrompt('що є', found({ products }), { faq: [], categories: stored });
-    const ukrainian = ['Верхній одяг', 'Взуття', 'Головні убори', 'Трикотаж', 'Сорочки', 'Штани'];
+    const ukrainian = [
+      'Верхній одяг', 'Трикотаж', 'Штани', 'Сорочки', 'Сукні', 'Взуття', 'Головні убори', 'Ремені', 'Сумки', 'Аксесуари', 'Інше',
+    ];
 
     expect(inputOf(request).categories).toEqual(ukrainian);
     expect(inputOf(request).products.map((p: { category: string }) => p.category)).toEqual(ukrainian);
@@ -76,12 +81,12 @@ describe('buildPrompt', () => {
   });
 
   it('matches a stored category in any case and sends an unknown one as stored', () => {
-    const categories = ['footwear', 'Accessories', 'Костюмы', 'constructor'];
-    const products = [{ ...parka, category: 'Accessories' }];
+    const categories = ['footwear', 'Swimwear', 'Костюмы', 'constructor'];
+    const products = [{ ...parka, category: 'Swimwear' }];
     const input = inputOf(buildPrompt('що є', found({ products }), { faq: [], categories }).request);
 
-    expect(input.categories).toEqual(['Взуття', 'Accessories', 'Костюмы', 'constructor']);
-    expect(input.products[0].category).toBe('Accessories');
+    expect(input.categories).toEqual(['Взуття', 'Swimwear', 'Костюмы', 'constructor']);
+    expect(input.products[0].category).toBe('Swimwear');
   });
 
   it('asks to say first whether the named size or colour is in stock', () => {

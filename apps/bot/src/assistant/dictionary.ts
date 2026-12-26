@@ -43,6 +43,11 @@ const CATEGORY_LABELS = new Map([
   ['knitwear', 'Трикотаж'],
   ['shirts', 'Сорочки'],
   ['trousers', 'Штани'],
+  ['dresses', 'Сукні'],
+  ['belts', 'Ремені'],
+  ['bags', 'Сумки'],
+  ['accessories', 'Аксесуари'],
+  ['other', 'Інше'],
 ]);
 
 /** The Ukrainian name of a stored category, worded as in the admin panel; an unknown one stays as stored. */
