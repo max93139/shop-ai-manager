@@ -1,7 +1,7 @@
 import type { BotHandle } from './launch';
 import { describeError } from './bot-error';
 
-const CLEANUP_MS = 1000;
+export const CLEANUP_MS = 1000;
 
 /**
  * Stops the bot on SIGINT and SIGTERM, runs `cleanup` and ends the process. Repeated signals are ignored, because

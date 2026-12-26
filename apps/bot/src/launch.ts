@@ -2,8 +2,8 @@ import { Bot, Context, GrammyError, HttpError } from 'grammy';
 import { RunnerHandle, run } from '@grammyjs/runner';
 
 const RETRY_MS = 3000;
-/** Docker kills a container 10 seconds after SIGTERM, so running handlers get a little less. */
-const DRAIN_MS = 8000;
+/** Longer than a model call (8 s) with the database reads around it; docker-compose.yml gives the bot 20 s. */
+export const DRAIN_MS = 15000;
 
 export interface BotHandle {
   /** Settles when polling ends; rejects when Telegram refuses the token or another instance is polling. */
