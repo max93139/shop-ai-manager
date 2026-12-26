@@ -109,7 +109,9 @@ export function parseQuery(text: string): ProductQuery {
 
     const kind = KINDS.find((k) => k.pattern.test(token));
     if (kind) {
-      if (WHOLE_CATEGORY_WORDS.has(kind.categories[0]) && ATTRIBUTE_PREPOSITIONS.has(tokens[i - 1])) return;
+      // After a preposition such a word describes the thing named before it; with none named it asks for itself.
+      const described = kinds.length > 0 || query.words.length > 0;
+      if (described && WHOLE_CATEGORY_WORDS.has(kind.categories[0]) && ATTRIBUTE_PREPOSITIONS.has(tokens[i - 1])) return;
       return void kinds.push({ at: i, kind: { categories: kind.categories, names: kind.names } });
     }
 

@@ -53,7 +53,7 @@ const item = (pattern: RegExp, categories: string[], ...names: string[]): KindRu
 
 /**
  * Words for the categories the shop may not have; their things are then looked for by name. After one of
- * `ATTRIBUTE_PREPOSITIONS` such a word describes another thing: "парка з поясом".
+ * `ATTRIBUTE_PREPOSITIONS` such a word may describe another thing: "парка з поясом".
  */
 export const WHOLE_CATEGORY_WORDS = new Map([
   ['Dresses', /^(сукн(я|і|ю|ею|ям|ями|ях)|суконь|плать(е|я|ев|ю|ем|ям|ями|ях)|платт(я|ю|ям|ями|ях))$/],
@@ -61,7 +61,7 @@ export const WHOLE_CATEGORY_WORDS = new Map([
   ['Bags', /^(сумк(а|и|у|е|і|ы|ою|ой|ам|ами|ах)|сумок|сумці|сумочк(а|и|у|е|ою|ой|ам|ами|ах)|сумочок|сумочці)$/],
   ['Accessories', /^(аксесуар|аксессуар)/],
 ]);
-export const ATTRIBUTE_PREPOSITIONS = new Set('з із зі с со на по під до без'.split(' '));
+export const ATTRIBUTE_PREPOSITIONS = new Set('з із зі из с со на по під до без'.split(' '));
 
 /** A category the shop may hold under its English name or its Ukrainian one. */
 const bilingual = (pattern: RegExp, name: string): KindRule => ({

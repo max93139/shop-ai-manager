@@ -146,6 +146,25 @@ describe('parseQuery: dresses, belts, bags and accessories', () => {
     expect(parseQuery(`парка ${phrase}`)).toMatchObject({ kinds: [kind('Outerwear', 'парка', 'parka')], words: [] });
   });
 
+  it('ignores an attribute of a thing the dictionary does not know', () => {
+    expect(parseQuery('спідниця з поясом')).toMatchObject({ kinds: [], words: ['спідниця'] });
+  });
+
+  it('ignores an attribute after the Russian "из"', () => {
+    expect(parseQuery('куртка из сумки').kinds).toEqual([kind('Outerwear')]);
+  });
+
+  it.each([
+    ['що є з суконь?', ['Dresses']],
+    ['щось з аксесуарів', ['Accessories']],
+    ['что есть из сумок', ['Bags']],
+    ['до сукні', ['Dresses']],
+    ['чорне з суконь', ['Dresses']],
+    ['з поясом', ['Belts']],
+  ])('asks for the thing in "%s", which names nothing before the preposition', (text, stored) => {
+    expect(parseQuery(text).kinds.map((k) => k.categories[0])).toEqual(stored);
+  });
+
   it.each([
     ['ремінь', ['Belts']],
     ['є пояси?', ['Belts']],
