@@ -1,6 +1,37 @@
 import { InlineKeyboard } from 'grammy';
 import { describeError } from '../bot-error';
 import type { FaqMatch } from './faq';
+import { checkLimit, recordQuestion } from './limits';
+import type { AssistantOutcome } from './pipeline';
+
+const MAX_QUESTION = 500;
+const MESSAGE_LIMIT = 4096;
+const CALLBACK_LIMIT = 64;
+const LINE_NAME_LIMIT = 80;
+const BUTTON_NAME_LIMIT = 40;
+const SHOWN_SIZES = 6;
+
+export const SHORTEN_TEXT = 'Питання задовге. Напишіть, будь ласка, коротше: до 500 символів.';
+export const REFUSAL_TEXT =
+  'Я відповідаю лише на питання про товари та умови нашого магазину. Перегляньте каталог або оберіть тему в «Допомога».';
+export const LIMIT_MINUTE_TEXT = 'Забагато питань за хвилину, спробуйте трохи згодом.';
+export const LIMIT_DAY_TEXT = 'На сьогодні ліміт питань до асистента вичерпано.';
+export const NO_MATCH_TEXT = 'Не знайшов готової відповіді на це питання.';
+
+export interface Offer {
+  id: string;
+  name: string;
+  minPrice: number;
+  maxPrice: number;
+  /** Sizes with stock, without repeats, in the order the variants were added; empty when nothing is in stock. */
+  sizesInStock: string[];
+}
+
+export interface AssistantService {
+  run(question: string): Promise<AssistantOutcome>;
+  offers(ids: string[]): Promise<Offer[]>;
+  now(): number;
+}
 
 export interface FaqTopic {
   slug: string;
@@ -15,7 +46,8 @@ export interface TopicContext {
 export interface FreeTextContext {
   chat?: { type: string };
   message?: { text?: string };
-  session: { checkoutStep: string };
+  session: { checkoutStep: string; assistant?: { asked: number[] } };
+  replyWithChatAction?(action: 'typing'): Promise<unknown>;
   reply(text: string, other?: { reply_markup?: InlineKeyboard }): Promise<unknown>;
 }
 
@@ -28,6 +60,7 @@ export interface TopicDeps {
 export interface AssistantDeps<C> extends TopicDeps {
   matchFaq(text: string): Promise<FaqMatch | null>;
   showMyOrders(ctx: C): Promise<unknown>;
+  assistant?: AssistantService;
 }
 
 const TOPICS_PER_ROW = 2;
@@ -52,7 +85,7 @@ async function safeTopics(deps: TopicDeps): Promise<FaqTopic[]> {
 }
 
 /** Reply for a question without a ready answer: how to reach a manager, the topic buttons and the catalog. */
-async function sendFallback(ctx: Pick<TopicContext, 'reply'>, deps: TopicDeps): Promise<void> {
+async function sendFallback(ctx: Pick<TopicContext, 'reply'>, deps: TopicDeps, intro = NO_MATCH_TEXT): Promise<void> {
   const contacts = await deps.getContacts().catch(() => null);
   const lines = [contacts?.supportPhone && `📞 ${contacts.supportPhone}`, contacts?.supportEmail && `✉️ ${contacts.supportEmail}`].filter(
     Boolean,
@@ -67,19 +100,94 @@ async function sendFallback(ctx: Pick<TopicContext, 'reply'>, deps: TopicDeps): 
   keyboard.text('🛍 Каталог', 'cat_list');
 
   await ctx.reply(
-    `Не знайшов готової відповіді на це питання.\n\n${manager}\n\nАбо оберіть тему чи відкрийте каталог.`,
+    `${intro}\n\n${manager}\n\nАбо оберіть тему чи відкрийте каталог.`,
     { reply_markup: keyboard },
   );
 }
 
+const cut = (text: string, limit: number) => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`);
+
+/** "друкує…" while the model answers; it is only a hint, so its failure is ignored. */
+function showTyping(ctx: FreeTextContext): void {
+  Promise.resolve()
+    .then(() => ctx.replyWithChatAction?.('typing'))
+    .catch(() => undefined);
+}
+
+/** "в наявності: M, L" with at most `SHOWN_SIZES` sizes, or "немає в наявності". */
+function stockLine(sizes: string[]): string {
+  if (sizes.length === 0) return 'немає в наявності';
+  const shown = sizes.slice(0, SHOWN_SIZES).join(', ');
+  return `в наявності: ${shown}${sizes.length > SHOWN_SIZES ? '…' : ''}`;
+}
+
+/** The model's text with the products under it, their prices and stock read again from the database. */
+async function answerReply(outcome: Extract<AssistantOutcome, { kind: 'answer' }>, assistant: AssistantService) {
+  const offers = outcome.productIds.length > 0 ? await assistant.offers(outcome.productIds) : [];
+  const byId = new Map(offers.map((offer) => [offer.id, offer]));
+  // A product deleted since the search is missing from the fresh read and is left out.
+  const shown = outcome.productIds.flatMap((id) => byId.get(id) ?? []);
+
+  const keyboard = new InlineKeyboard();
+  const lines = shown.map((offer) => {
+    const price = offer.minPrice === offer.maxPrice ? `${offer.minPrice} ₴` : `від ${offer.minPrice} ₴`;
+    const stock = stockLine(offer.sizesInStock);
+    const data = `prod_sel_${offer.id}`;
+    if (Buffer.byteLength(data) <= CALLBACK_LIMIT) keyboard.text(`🛍 ${cut(offer.name, BUTTON_NAME_LIMIT)}`, data).row();
+    return `• ${cut(offer.name, LINE_NAME_LIMIT)} — ${price}, ${stock}`;
+  });
+
+  const parts = [outcome.text];
+  if (lines.length > 0) parts.push([outcome.exact ? 'Товари:' : 'Точного збігу немає, ось схожі товари:', ...lines].join('\n'));
+  return { text: cut(parts.join('\n\n'), MESSAGE_LIMIT), keyboard };
+}
+
+/**
+ * Asks the assistant within the customer's limits and sends exactly one reply: the answer, the fixed refusal,
+ * or the fallback when the assistant fails. Only the reason of a failure is logged.
+ */
+async function answerWithAssistant<C extends FreeTextContext>(
+  ctx: C,
+  text: string,
+  deps: AssistantDeps<C>,
+  assistant: AssistantService,
+): Promise<void> {
+  const now = assistant.now();
+  const verdict = checkLimit(ctx.session.assistant?.asked, now);
+  if (verdict !== 'ok') return sendFallback(ctx, deps, verdict === 'minute' ? LIMIT_MINUTE_TEXT : LIMIT_DAY_TEXT);
+  ctx.session.assistant = { asked: recordQuestion(ctx.session.assistant?.asked, now) };
+  showTyping(ctx);
+
+  let reply: { text: string; keyboard: InlineKeyboard } | null = null;
+  try {
+    const outcome = await assistant.run(text);
+    if (outcome.kind !== 'failed' && outcome.dropped.length > 0) {
+      console.error('Assistant named products that were not found:', outcome.dropped.length);
+    }
+    if (outcome.kind === 'refusal') reply = { text: REFUSAL_TEXT, keyboard: new InlineKeyboard().text('🛍 Каталог', 'cat_list') };
+    else if (outcome.kind === 'answer' && outcome.text.trim()) reply = await answerReply(outcome, assistant);
+    else if (outcome.kind === 'answer') console.error('Assistant answer not used:', 'empty');
+    else console.error('Assistant answer not used:', outcome.reason);
+  } catch (err) {
+    console.error('Assistant failed:', describeError(err));
+  }
+
+  if (reply) await ctx.reply(reply.text, { reply_markup: reply.keyboard });
+  else await sendFallback(ctx, deps);
+}
+
 /**
  * Answers a free-text message from a customer who is not placing an order: a ready answer, their orders,
- * or the fallback. Silent in group chats, during checkout and for commands.
+ * the assistant when it is on, or the fallback. Silent in group chats, during checkout and for commands.
  */
 export async function handleFreeText<C extends FreeTextContext>(ctx: C, deps: AssistantDeps<C>): Promise<void> {
   if (ctx.chat?.type !== 'private' || ctx.session.checkoutStep !== 'IDLE') return;
   const text = ctx.message?.text?.trim();
   if (!text || text.startsWith('/')) return;
+  if (deps.assistant && text.length > MAX_QUESTION) {
+    await ctx.reply(SHORTEN_TEXT);
+    return;
+  }
 
   let match: FaqMatch | null = null;
   try {
@@ -92,6 +200,8 @@ export async function handleFreeText<C extends FreeTextContext>(ctx: C, deps: As
     await ctx.reply(match.entry.answer);
   } else if (match?.kind === 'orders') {
     await deps.showMyOrders(ctx);
+  } else if (deps.assistant) {
+    await answerWithAssistant(ctx, text, deps, deps.assistant);
   } else {
     await sendFallback(ctx, deps);
   }

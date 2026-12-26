@@ -55,6 +55,7 @@ pnpm dev                    # api :4000, admin :3001, bot
 | `DATABASE_URL` | PostgreSQL |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_ID`, `TELEGRAM_CHANNEL_ID` | бот і канал |
 | `TELEGRAM_MANAGER_CHAT_ID` | чат для сповіщень про нові замовлення (можна задати й у налаштуваннях) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | AI-асистент бота (типова модель `gemini-3.5-flash-lite`). Без ключа бот дає лише готові відповіді. На безплатному тарифі Google може використовувати запити для покращення своїх продуктів |
 | `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME` | вхід в адмінку |
 | `NEXT_PUBLIC_API_URL` | адреса API для адмінки (вбудовується під час збірки) |
 | `NOVA_POSHTA_API_KEY`, `NOVA_POSHTA_SENDER_WAREHOUSE_REF`, `NOVA_POSHTA_DEFAULT_WEIGHT` | Нова Пошта |
@@ -71,7 +72,7 @@ pnpm build
 TEST_DATABASE_URL=postgresql://user:password@localhost:5433/shop_ai_test pnpm test:e2e
 ```
 
-E2E-тести піднімають справжній Nest-застосунок і працюють з окремою базою, яку очищають, тому в її назві має бути `test`. Тести бота (готові відповіді на `pg_trgm`) беруть ту саму адресу з дописаним `_bot` в назві бази (`shop_ai_test_bot`), бо turbo запускає обидва набори паралельно; базу створює `db push`. Telegram, Нова Пошта й Monobank у тестах замінено заглушками. CI (`.github/workflows/ci.yml`) запускає ці самі перевірки.
+E2E-тести піднімають справжній Nest-застосунок і працюють з окремою базою, яку очищають, тому в її назві має бути `test`. Тести бота (готові відповіді на `pg_trgm`) беруть ту саму адресу з дописаним `_bot` в назві бази (`shop_ai_test_bot`), бо turbo запускає обидва набори паралельно; базу створює `db push`. Telegram, Нова Пошта, Monobank і Gemini у тестах замінено заглушками. CI (`.github/workflows/ci.yml`) запускає ці самі перевірки.
 
 ## Розгортання
 
