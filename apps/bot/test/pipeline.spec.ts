@@ -1,4 +1,5 @@
 import type { GeminiRequest, GeminiResult } from '../src/assistant/gemini';
+import { FAQ_LIMITS } from '@shop-ai/types';
 import { MAX_FAQ, MAX_FAQ_ANSWER, buildPrompt } from '../src/assistant/prompt';
 import { PipelineDeps, runAssistant } from '../src/assistant/pipeline';
 import type { FoundProduct, SearchResult } from '../src/assistant/search';
@@ -157,10 +158,11 @@ describe('buildPrompt', () => {
 
   it('caps the descriptions and the FAQ entries', () => {
     const long = { ...parka, description: 'а'.repeat(1000) };
-    const faq = Array.from({ length: 30 }, (_, i) => ({ question: `q${i}`, answer: 'б'.repeat(2000) }));
+    const faq = Array.from({ length: 35 }, (_, i) => ({ question: `q${i}`, answer: 'б'.repeat(2000) }));
     const input = inputOf(buildPrompt('куртка', found({ products: [long] }), { faq, categories: [] }).request);
 
     expect(input.products[0].description.length).toBeLessThanOrEqual(300);
+    expect(MAX_FAQ).toBe(FAQ_LIMITS.enabledEntries);
     expect(input.faq).toHaveLength(MAX_FAQ);
     expect(input.faq[0].answer.length).toBeLessThanOrEqual(MAX_FAQ_ANSWER);
   });
