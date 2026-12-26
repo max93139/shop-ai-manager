@@ -119,6 +119,70 @@ describe('parseQuery: sizes', () => {
   });
 });
 
+describe('parseQuery: dresses, belts, bags and accessories', () => {
+  it.each([
+    ['Dresses', 'Сукні', 'сукня сукні суконь сукню сукнею платье платья платьев платьем плаття'],
+    ['Belts', 'Ремені', 'ремінь ремені ременів ременя ремень ремня ремни ремней пояс пояси поясов'],
+    ['Bags', 'Сумки', 'сумка сумки сумок сумку сумкою сумочка'],
+    ['Accessories', 'Аксесуари', 'аксесуар аксесуари аксесуарів аксессуар аксессуары'],
+  ])('reads the words for %s', (stored, ukrainian, words) => {
+    for (const word of words.split(' ')) {
+      expect({ word, kinds: parseQuery(word).kinds }).toEqual({ word, kinds: [kind([stored, ukrainian])] });
+    }
+  });
+
+  it.each([
+    'з поясом',
+    'із поясом',
+    'зі сумкою',
+    'с ремнем',
+    'со сумкой',
+    'на ремені',
+    'по пояс',
+    'під пояс',
+    'до сукні',
+    'без пояса',
+  ])('ignores "%s", which names an attribute', (phrase) => {
+    expect(parseQuery(`парка ${phrase}`)).toMatchObject({ kinds: [kind('Outerwear', 'парка', 'parka')], words: [] });
+  });
+
+  it('ignores an attribute of a thing the dictionary does not know', () => {
+    expect(parseQuery('спідниця з поясом')).toMatchObject({ kinds: [], words: ['спідниця'] });
+  });
+
+  it('ignores an attribute after the Russian "из"', () => {
+    expect(parseQuery('куртка из сумки').kinds).toEqual([kind('Outerwear')]);
+  });
+
+  it.each([
+    ['що є з суконь?', ['Dresses']],
+    ['щось з аксесуарів', ['Accessories']],
+    ['что есть из сумок', ['Bags']],
+    ['до сукні', ['Dresses']],
+    ['чорне з суконь', ['Dresses']],
+    ['з поясом', ['Belts']],
+  ])('asks for the thing in "%s", which names nothing before the preposition', (text, stored) => {
+    expect(parseQuery(text).kinds.map((k) => k.categories[0])).toEqual(stored);
+  });
+
+  it.each([
+    ['ремінь', ['Belts']],
+    ['є пояси?', ['Belts']],
+    ['сумка і ремінь', ['Bags', 'Belts']],
+    ['сумка на ремені', ['Bags']],
+    ['сумка з ремнем', ['Bags']],
+  ])('asks for the things "%s" names itself', (text, stored) => {
+    expect(parseQuery(text).kinds.map((k) => k.categories[0])).toEqual(stored);
+  });
+
+  it.each(['сума', 'суми', 'сумніваюсь', 'платити', 'платёж', 'платить', 'пояснення', 'поясница', 'ремонт', 'сукно'])(
+    'reads no product from "%s"',
+    (word) => {
+      expect(parseQuery(word).kinds).toEqual([]);
+    },
+  );
+});
+
 describe('parseQuery: prices', () => {
   it.each([
     ['до 1000', { maxPrice: 1000 }],

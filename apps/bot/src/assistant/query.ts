@@ -1,4 +1,4 @@
-import { COLOURS, KINDS, STOP_WORDS } from './dictionary';
+import { ATTRIBUTE_PREPOSITIONS, COLOURS, KINDS, STOP_WORDS, WHOLE_CATEGORY_WORDS } from './dictionary';
 import { normalize } from './normalize';
 
 /** One thing the customer asks for: its categories and, when the word is more specific, names to narrow by. */
@@ -108,7 +108,12 @@ export function parseQuery(text: string): ProductQuery {
     }
 
     const kind = KINDS.find((k) => k.pattern.test(token));
-    if (kind) return void kinds.push({ at: i, kind: { categories: kind.categories, names: kind.names } });
+    if (kind) {
+      // After a preposition such a word describes the thing named before it; with none named it asks for itself.
+      const described = kinds.length > 0 || query.words.length > 0;
+      if (described && WHOLE_CATEGORY_WORDS.has(kind.categories[0]) && ATTRIBUTE_PREPOSITIONS.has(tokens[i - 1])) return;
+      return void kinds.push({ at: i, kind: { categories: kind.categories, names: kind.names } });
+    }
 
     if (token.length >= 3 && !STOP_WORDS.has(token) && !CURRENCY.test(token) && !MAX_WORDS.has(token) && !MIN_WORDS.has(token) && !THOUSANDS.test(token) && !SIZE_WORD.test(token)) {
       query.words.push(token);

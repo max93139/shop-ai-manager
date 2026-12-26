@@ -16,6 +16,24 @@ export async function loadAssistantContext(): Promise<AssistantContext> {
   return { faq, categories: categories.map((category) => category.name) };
 }
 
+type Stocked = { color: string; size: string; stock: number };
+
+const sizesInStock = (variants: Stocked[]) => [
+  ...new Set(variants.filter((variant) => variant.stock > 0).map((variant) => variant.size)),
+];
+
+/** Variants of each colour under its first spelling; "Black" and "black" are one colour. */
+function byColour<V extends Stocked>(variants: V[]): [string, V[]][] {
+  const colours = new Map<string, [string, V[]]>();
+  for (const variant of variants) {
+    const key = variant.color.toLowerCase();
+    const colour = colours.get(key) ?? [variant.color, []];
+    colour[1].push(variant);
+    colours.set(key, colour);
+  }
+  return [...colours.values()];
+}
+
 /**
  * Price range and the sizes in stock read now, after the model answered; deleted products and those without
  * variants are left out.
@@ -26,7 +44,7 @@ export async function loadOffers(ids: string[]): Promise<Offer[]> {
     select: {
       id: true,
       name: true,
-      variants: { orderBy: { createdAt: 'asc' }, select: { size: true, price: true, stock: true } },
+      variants: { orderBy: { createdAt: 'asc' }, select: { color: true, size: true, price: true, stock: true } },
     },
   });
   return products
@@ -38,9 +56,8 @@ export async function loadOffers(ids: string[]): Promise<Offer[]> {
         name: product.name,
         minPrice: Math.min(...prices),
         maxPrice: Math.max(...prices),
-        sizesInStock: [
-          ...new Set(product.variants.filter((variant) => variant.stock > 0).map((variant) => variant.size)),
-        ],
+        sizesInStock: sizesInStock(product.variants),
+        colours: byColour(product.variants).map(([color, variants]) => ({ color, sizesInStock: sizesInStock(variants) })),
       };
     });
 }

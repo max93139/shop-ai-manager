@@ -61,9 +61,29 @@ describe('assistant data', () => {
     const offers = await loadOffers([parka, gone, windbreaker]);
 
     expect(offers.sort((a, b) => a.name.localeCompare(b.name))).toEqual([
-      { id: windbreaker, name: 'Куртка вітровка', minPrice: 2500, maxPrice: 2500, sizesInStock: [] },
-      { id: parka, name: 'Куртка пуховик Urban', minPrice: 3800, maxPrice: 4500, sizesInStock: ['M', 'L'] },
+      { id: windbreaker, name: 'Куртка вітровка', minPrice: 2500, maxPrice: 2500, sizesInStock: [], colours: [{ color: 'Black', sizesInStock: [] }] },
+      { id: parka, name: 'Куртка пуховик Urban', minPrice: 3800, maxPrice: 4500, sizesInStock: ['M', 'L'], colours: [{ color: 'Black', sizesInStock: ['M', 'L'] }] },
     ]);
+  });
+
+  it('reads the sizes in stock of each colour, one spelling per colour', async () => {
+    const id = await addProduct('tee', 'Tee', 'Shirts', [
+      ['Black', 'L', 500, 1],
+      ['black', 'S', 500, 2],
+      ['Black', 'M', 500, 0],
+      ['White', 'M', 500, 4],
+    ]);
+
+    const [offer] = await loadOffers([id]);
+    await prisma.product.delete({ where: { id } });
+
+    expect(offer.colours.map((c) => ({ ...c, sizesInStock: [...c.sizesInStock].sort() }))).toEqual(
+      expect.arrayContaining([
+        { color: expect.stringMatching(/^black$/i), sizesInStock: ['L', 'S'] },
+        { color: 'White', sizesInStock: ['M'] },
+      ]),
+    );
+    expect(offer.colours).toHaveLength(2);
   });
 
   it('builds the request for "чорна куртка до 4000" from the catalogue, the description kept as data', async () => {
@@ -79,7 +99,7 @@ describe('assistant data', () => {
 
 describe('the request body for a question with personal data', () => {
   it.each([
-    ['є сукня? пишіть на ivan.petrenko@gmail.com', ['ivan', 'petrenko', 'gmail', '.com', '@'], ['сукня', 'пишіть']],
+    ['є спідниця? пишіть на ivan.petrenko@gmail.com', ['ivan', 'petrenko', 'gmail', '.com', '@'], ['спідниця', 'пишіть']],
     ['плащ, мій нік @ivan_shop', ['ivan', 'shop', '@'], ['плащ', 'мій', 'нік']],
   ])('holds no part of it for "%s"', async (question, parts, unmatched) => {
     const asked: GeminiRequest[] = [];

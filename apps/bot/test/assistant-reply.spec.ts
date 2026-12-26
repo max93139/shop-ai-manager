@@ -42,8 +42,8 @@ function makeService(outcome: AssistantOutcome | Error = answer(), over: Partial
   return {
     run: outcome instanceof Error ? jest.fn().mockRejectedValue(outcome) : jest.fn().mockResolvedValue(outcome),
     offers: jest.fn().mockResolvedValue([
-      { id: 'p1', name: 'Парка Arctic', minPrice: 3999, maxPrice: 3999, sizesInStock: ['M', 'L'] },
-      { id: 'p3', name: 'Куртка Wind', minPrice: 1200, maxPrice: 1500, sizesInStock: [] },
+      { id: 'p1', name: 'Парка Arctic', minPrice: 3999, maxPrice: 3999, sizesInStock: ['M', 'L'], colours: [{ color: 'Black', sizesInStock: ['M', 'L'] }] },
+      { id: 'p3', name: 'Куртка Wind', minPrice: 1200, maxPrice: 1500, sizesInStock: [], colours: [] },
     ]),
     now: () => NOW,
     ...over,
@@ -85,7 +85,7 @@ describe('assistant replies', () => {
     const [reply] = replies;
     expect(reply.other?.parse_mode).toBeUndefined();
     expect(reply.text.startsWith('Є чорна парка.')).toBe(true);
-    expect(reply.text).toContain('Парка Arctic — 3999 ₴, в наявності: M, L');
+    expect(reply.text).toContain('Парка Arctic — 3999 ₴, Black: M, L');
     expect(reply.text).toContain('Куртка Wind — від 1200 ₴, немає в наявності');
     expect(reply.text).not.toContain('Точного збігу');
     expect(buttons(reply.other?.reply_markup).map((b) => b.callback_data)).toEqual(['prod_sel_p1', 'prod_sel_p3']);
@@ -94,9 +94,69 @@ describe('assistant replies', () => {
   it('lists at most six sizes in stock', async () => {
     const { ctx, replies } = makeCtx();
     const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];
-    const offers = [{ id: 'p1', name: 'Парка Arctic', minPrice: 3999, maxPrice: 3999, sizesInStock: sizes }];
+    const offers = [{ id: 'p1', name: 'Парка Arctic', minPrice: 3999, maxPrice: 3999, sizesInStock: sizes, colours: [{ color: 'Black', sizesInStock: sizes }] }];
     await handleFreeText(ctx, makeDeps(makeService(answer({ productIds: ['p1'] }), { offers: jest.fn().mockResolvedValue(offers) })));
-    expect(replies[0].text).toContain('Парка Arctic — 3999 ₴, в наявності: XS, S, M, L, XL, XXL…');
+    expect(replies[0].text).toContain('Парка Arctic — 3999 ₴, Black: XS, S, M, L, XL, XXL…');
+  });
+
+  const twoColours = {
+    id: 'p1',
+    name: 'Парка Arctic',
+    minPrice: 3999,
+    maxPrice: 3999,
+    sizesInStock: ['L', 'M', 'S'],
+    colours: [
+      { color: 'Black', sizesInStock: ['L', 'S'] },
+      { color: 'White', sizesInStock: ['M'] },
+      { color: 'Mustard', sizesInStock: [] },
+    ],
+  };
+  const oneColour = { ...twoColours, sizesInStock: ['M'], colours: [{ color: 'White', sizesInStock: ['M'] }] };
+
+  const oneInStock = {
+    ...oneColour,
+    colours: [
+      { color: 'White', sizesInStock: ['M'] },
+      { color: 'Olive', sizesInStock: [] },
+    ],
+  };
+  const soldOut = { ...oneInStock, sizesInStock: [], colours: [{ color: 'White', sizesInStock: [] }] };
+  const blackOnly = { ...oneColour, colours: [{ color: 'Black', sizesInStock: ['M'] }] };
+  const mixed = 'в наявності (в різних кольорах): L, M, S';
+
+  it.each([
+    ['парка', oneInStock, 'White: M'],
+    ['чорна парка', oneInStock, 'White: M'],
+    ['чорна парка', soldOut, 'немає в наявності'],
+    ['не чорна парка', twoColours, mixed],
+    ['парка крім чорної', twoColours, mixed],
+    ['куртка кроме черной', twoColours, mixed],
+    ['парка окрім чорної', twoColours, mixed],
+    ['не темно-синя парка', oneColour, 'White: M'],
+    ['не чорна, а біла парка', twoColours, mixed],
+    ['парка крім mustard', twoColours, mixed],
+    ['не чорна парка', oneInStock, 'White: M'],
+    ['не дорожче 4000 чорна парка', twoColours, mixed],
+    ['парка, мій нік @black_fox', twoColours, mixed],
+    ['є рожева парка?', blackOnly, 'Black: M'],
+    ['є парка pink?', blackOnly, 'Black: M'],
+    ['не чорна, а біла є?', blackOnly, 'Black: M'],
+    ['не хочу чорну парку', twoColours, mixed],
+    ['чорна парка M', twoColours, 'Black: L, S'],
+    ['белая парка', twoColours, 'White: M'],
+    ['парка mustard', twoColours, 'Mustard: немає в наявності'],
+    ['чорна чи біла парка', twoColours, 'Black: L, S; White: M'],
+    ['парка', twoColours, 'в наявності (в різних кольорах): L, M, S'],
+    ['червона парка', twoColours, 'в наявності (в різних кольорах): L, M, S'],
+    ['парка', oneColour, 'White: M'],
+    ['чорна парка', oneColour, 'White: M'],
+  ])('shows the stock of the colour "%s" asks about', async (question, offer, stock) => {
+    const { ctx, replies } = makeCtx(question);
+    const offers = jest.fn().mockResolvedValue([offer]);
+
+    await handleFreeText(ctx, makeDeps(makeService(answer({ text: 'Білої немає.', productIds: ['p1'] }), { offers })));
+
+    expect(replies[0].text.split('\n').at(-1)).toBe(`• Парка Arctic — 3999 ₴, ${stock}`);
   });
 
   it('says plainly that the shown products are only close to what was asked', async () => {
@@ -114,6 +174,7 @@ describe('assistant replies', () => {
       minPrice: 1,
       maxPrice: 1,
       sizesInStock: ['M'],
+      colours: [],
     }));
     const service = makeService(answer({ text: 'а'.repeat(1500), productIds: offers.map((o) => o.id) }), { offers: jest.fn().mockResolvedValue(offers) });
 

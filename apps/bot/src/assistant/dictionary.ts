@@ -1,5 +1,7 @@
 /** Ukrainian, Russian and English words for what the catalogue stores as free, mostly English text. */
 
+import { categoryNameUk } from '@shop-ai/types';
+
 /** Adjective endings of hard stems, so that "біл" matches "біла" but not "біля" or "більше". */
 const HARD = '(ий|ій|а|е|і|у|ої|ого|ому|ом|им|ім|ою|их|іх|ими|ый|ая|ое|ые|ие|ой|ей|ую|ым|ыми|ых)';
 /** Endings of the soft stem "син", so that it does not match "сина" or "сину" (a son). */
@@ -36,47 +38,8 @@ export const COLOURS = [
   ),
 ];
 
-const CATEGORY_LABELS = new Map([
-  ['outerwear', 'Верхній одяг'],
-  ['footwear', 'Взуття'],
-  ['headwear', 'Головні убори'],
-  ['knitwear', 'Трикотаж'],
-  ['shirts', 'Сорочки'],
-  ['trousers', 'Штани'],
-  ['dresses', 'Сукні'],
-  ['belts', 'Ремені'],
-  ['bags', 'Сумки'],
-  ['accessories', 'Аксесуари'],
-  ['other', 'Інше'],
-  ['apparel', 'Одяг'],
-  ['clothing', 'Одяг'],
-  ['dress', 'Сукні'],
-  ['shirt', 'Сорочки'],
-  ['tshirts', 'Футболки'],
-  ['tshirt', 'Футболки'],
-  ['pants', 'Штани'],
-  ['trouser', 'Штани'],
-  ['jeans', 'Джинси'],
-  ['shorts', 'Шорти'],
-  ['hoodie', 'Худі'],
-  ['hoodies', 'Худі'],
-  ['sweatshirt', 'Світшоти'],
-  ['sweatshirts', 'Світшоти'],
-  ['jacket', 'Куртки'],
-  ['jackets', 'Куртки'],
-  ['coat', 'Пальта'],
-  ['coats', 'Пальта'],
-  ['suit', 'Костюми'],
-  ['suits', 'Костюми'],
-  ['shoes', 'Взуття'],
-  ['sneakers', 'Кросівки'],
-  ['boots', 'Черевики'],
-  ['bag', 'Сумки'],
-  ['general', 'Загальне'],
-]);
-
-/** The Ukrainian name of a stored category, worded as in the admin panel; an unknown one stays as stored. */
-export const categoryLabel = (name: string): string => CATEGORY_LABELS.get(name.trim().toLowerCase()) ?? name;
+/** The Ukrainian name of a stored category, the same as in the admin panel. */
+export const categoryLabel = categoryNameUk;
 
 export interface KindRule {
   pattern: RegExp;
@@ -88,7 +51,27 @@ export interface KindRule {
 const category = (pattern: RegExp, name: string): KindRule => ({ pattern, categories: [name], names: [] });
 const item = (pattern: RegExp, categories: string[], ...names: string[]): KindRule => ({ pattern, categories, names });
 
+/**
+ * Words for the categories the shop may not have; their things are then looked for by name. After one of
+ * `ATTRIBUTE_PREPOSITIONS` such a word may describe another thing: "парка з поясом".
+ */
+export const WHOLE_CATEGORY_WORDS = new Map([
+  ['Dresses', /^(сукн(я|і|ю|ею|ям|ями|ях)|суконь|плать(е|я|ев|ю|ем|ям|ями|ях)|платт(я|ю|ям|ями|ях))$/],
+  ['Belts', /^(ремінь|ремен(ь|я|ю|ем|і|ів|ям|ями|ях)|ремн(я|ю|ем|и|ей|ям|ями|ях)|пояс(а|и|ы|ів|ов|ом|ам|ами|ах)?)$/],
+  ['Bags', /^(сумк(а|и|у|е|і|ы|ою|ой|ам|ами|ах)|сумок|сумці|сумочк(а|и|у|е|ою|ой|ам|ами|ах)|сумочок|сумочці)$/],
+  ['Accessories', /^(аксесуар|аксессуар)/],
+]);
+export const ATTRIBUTE_PREPOSITIONS = new Set('з із зі из с со на по під до без'.split(' '));
+
+/** A category the shop may hold under its English name or its Ukrainian one. */
+const bilingual = (pattern: RegExp, name: string): KindRule => ({
+  pattern,
+  categories: [name, categoryNameUk(name)],
+  names: [],
+});
+
 export const KINDS: KindRule[] = [
+  ...[...WHOLE_CATEGORY_WORDS].map(([name, pattern]) => bilingual(pattern, name)),
   category(/^(взутт|обув|footwear|shoes)/, 'Footwear'),
   category(/^(куртк|курток|курточ|верхн|outerwear|jacket)/, 'Outerwear'),
   category(/^(штан|брюк|брюч|trousers|pants)/, 'Trousers'),
