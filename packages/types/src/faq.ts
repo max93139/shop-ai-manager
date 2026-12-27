@@ -12,6 +12,8 @@ export const ORDER_PHRASES = [
 export const FAQ_LIMITS = {
   question: 150,
   answer: 1000,
+  /** How much of an answer the AI assistant is given; the rest is cut. */
+  assistantAnswer: 400,
   /** How many phrases one entry may have. */
   phrases: 30,
   /** Length of one phrase. */

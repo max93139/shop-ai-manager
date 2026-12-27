@@ -1,4 +1,5 @@
 import { getStoreSettings } from '@shop-ai/database';
+import { UNANSWERED_RETENTION_DAYS } from '@shop-ai/types';
 import { loadAssistantContext, loadOffers } from './catalog';
 import { findFaqAnswer, listFaqTopics, matchFaq } from './faq';
 import {
@@ -13,10 +14,16 @@ import {
 import { GeminiConfig, askGemini, geminiConfig } from './gemini';
 import { PipelineDeps, runAssistant } from './pipeline';
 import { searchProducts } from './search';
+import { saveUnanswered } from './unanswered';
 
-/** Line of the help message while the assistant is on. */
-export const PRIVACY_NOTE =
-  'Не пишіть у питаннях особисті дані (телефон, адресу, номер картки): відповіді може готувати AI-асистент.';
+/** Line of the help message about personal data; it names the AI assistant only while that is on. */
+export function privacyNote(assistantOn: boolean): string {
+  const reason = assistantOn ? ': відповіді може готувати AI-асистент' : '';
+  return (
+    `Не пишіть у питаннях особисті дані (телефон, адресу, номер картки)${reason}. ` +
+    `Питання без відповіді зберігаємо до ${UNANSWERED_RETENTION_DAYS} днів.`
+  );
+}
 
 /** The database and Gemini behind one question; read-only, so the question set can use it too. */
 export function pipelineDeps(config: GeminiConfig): PipelineDeps {
@@ -44,6 +51,7 @@ export function createAssistant<C extends FreeTextContext>(
   const deps: AssistantDeps<C> = {
     matchFaq,
     showMyOrders,
+    saveUnanswered,
     getContacts: () => getStoreSettings().catch(() => null),
     listTopics: listFaqTopics,
     findAnswer: findFaqAnswer,

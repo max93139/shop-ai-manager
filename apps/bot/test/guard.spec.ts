@@ -6,12 +6,25 @@ describe('parseModelAnswer', () => {
       inScope: true,
       answer: 'Є куртка',
       productIds: ['a', 'b'],
+      needsManager: false,
     });
     expect(parseModelAnswer('{"inScope":false,"answer":"","productIds":[]}')).toEqual({
       inScope: false,
       answer: '',
       productIds: [],
+      needsManager: false,
     });
+  });
+
+  it.each([
+    ['true', true],
+    ['false', false],
+    ['"true"', false],
+    ['1', false],
+    ['null', false],
+  ])('reads needsManager %s as %s and keeps the answer', (raw, needsManager) => {
+    const text = `{"inScope":true,"answer":"Є","productIds":[],"needsManager":${raw}}`;
+    expect(parseModelAnswer(text)).toEqual({ inScope: true, answer: 'Є', productIds: [], needsManager });
   });
 
   it.each([

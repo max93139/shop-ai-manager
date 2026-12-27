@@ -35,6 +35,7 @@ const answer = (over: Partial<Extract<AssistantOutcome, { kind: 'answer' }>> = {
   productIds: ['p1', 'p2', 'p3'],
   exact: true,
   dropped: [],
+  needsManager: false,
   ...over,
 });
 
@@ -54,6 +55,7 @@ function makeDeps(assistant?: AssistantService, over: Partial<AssistantDeps<Free
   const deps: AssistantDeps<FreeTextContext> = {
     matchFaq: jest.fn().mockResolvedValue(null),
     showMyOrders: jest.fn().mockResolvedValue(undefined),
+    saveUnanswered: jest.fn().mockResolvedValue(undefined),
     getContacts: jest.fn().mockResolvedValue({ supportPhone: '+380501112233', supportEmail: 'help@shop.test' }),
     listTopics: jest.fn().mockResolvedValue([]),
     findAnswer: jest.fn().mockResolvedValue(null),
@@ -240,7 +242,6 @@ describe('assistant replies', () => {
 
     expect(replies).toHaveLength(1);
     expect(replies[0].text).toContain('+380501112233');
-    expect(ctx.session.assistant).toBeUndefined();
   });
 
   it('asks to shorten a question over 500 characters without asking anyone', async () => {
@@ -269,6 +270,103 @@ describe('assistant replies', () => {
 
     expect(replies).toHaveLength(1);
     expect(replies[0].text).toContain('+380501112233');
+  });
+});
+
+describe('unanswered questions', () => {
+  const QUESTION = 'чи є подарункова упаковка';
+  const brokenOffers = { offers: jest.fn().mockRejectedValue(new Error('db down')) };
+  const failedLookup = { matchFaq: jest.fn().mockRejectedValue(new Error('db down')) };
+
+  it.each<[string, AssistantService | undefined]>([
+    ['there is no match and the assistant is off', undefined],
+    ['the request fails', makeService({ kind: 'failed', reason: 'timeout' })],
+    ['the guards reject the answer', makeService({ kind: 'failed', reason: 'number' })],
+    ['the assistant throws', makeService(new Error('boom'))],
+    ['the fresh read of the products fails', makeService(answer(), brokenOffers)],
+    ['the answer is empty', makeService(answer({ text: ' ' }))],
+    ['the answer needs a manager', makeService(answer({ needsManager: true, productIds: [] }))],
+  ])('saves the question once, after the reply, when %s', async (_, service) => {
+    const { ctx, replies } = makeCtx(` ${QUESTION} `);
+    const repliesAtSave: number[] = [];
+    const saveUnanswered = jest.fn(async () => repliesAtSave.push(replies.length));
+
+    await handleFreeText(ctx, makeDeps(service, { saveUnanswered }));
+
+    expect(saveUnanswered.mock.calls).toEqual([[QUESTION]]);
+    expect(repliesAtSave).toEqual([1]);
+  });
+
+  const matched = (match: unknown) => ({ matchFaq: jest.fn().mockResolvedValue(match) });
+  const limited = { checkoutStep: 'IDLE', assistant: { asked: Array.from({ length: 5 }, () => NOW) } };
+
+  it.each<[string, AssistantService | undefined, Partial<AssistantDeps<FreeTextContext>>, Partial<FreeTextContext>]>([
+    ['an answer from the data', makeService(), {}, {}],
+    ['a refusal', makeService({ kind: 'refusal', dropped: [] }), {}, {}],
+    ['a ready answer', undefined, matched({ kind: 'faq', entry: { answer: 'НП' } }), {}],
+    ['the orders', undefined, matched({ kind: 'orders' }), {}],
+    ['a failed lookup with the assistant off', undefined, failedLookup, {}],
+    ['a failed lookup and a failed assistant', makeService({ kind: 'failed', reason: 'timeout' }), failedLookup, {}],
+    ['a failed lookup and an answer that needs a manager', makeService(answer({ needsManager: true })), failedLookup, {}],
+    ['a question over the limit', makeService(), {}, { session: limited }],
+    ['an order being placed', undefined, {}, { session: { checkoutStep: 'AWAITING_PHONE' } }],
+    ['a group chat', undefined, {}, { chat: { type: 'group' } }],
+    ['a command', undefined, {}, { message: { text: '/unknown' } }],
+    ['a too long question', makeService(), {}, { message: { text: 'а'.repeat(501) } }],
+    ['a too long question with the assistant off', undefined, {}, { message: { text: 'а'.repeat(501) } }],
+  ])('does not save after %s', async (_, service, over, ctxOver) => {
+    const deps = makeDeps(service, over);
+    await handleFreeText({ ...makeCtx(QUESTION).ctx, ...ctxOver }, deps);
+    expect(deps.saveUnanswered).not.toHaveBeenCalled();
+  });
+
+  it('saves at most five questions a minute with the assistant off and still sends the fallback', async () => {
+    const { ctx, replies } = makeCtx(QUESTION);
+    const deps = makeDeps(undefined);
+
+    for (let i = 0; i < 6; i++) await handleFreeText(ctx, deps);
+
+    expect(deps.saveUnanswered).toHaveBeenCalledTimes(5);
+    expect(ctx.session.assistant?.asked).toHaveLength(5);
+    expect(replies).toHaveLength(6);
+    expect(replies[5]).toEqual(replies[0]);
+  });
+
+  it('saves nothing after 30 questions in 24 hours with the assistant off', async () => {
+    const asked = Array.from({ length: 30 }, (_, i) => Date.now() - (i + 1) * 30 * 60_000);
+    const { ctx, replies } = makeCtx(QUESTION, { checkoutStep: 'IDLE', assistant: { asked } });
+    const deps = makeDeps(undefined);
+
+    await handleFreeText(ctx, deps);
+
+    expect(deps.saveUnanswered).not.toHaveBeenCalled();
+    expect(replies).toHaveLength(1);
+  });
+
+  it('does not save when the reply was not sent', async () => {
+    const { ctx } = makeCtx(QUESTION);
+    ctx.reply = jest.fn().mockRejectedValue(new Error('403'));
+    const deps = makeDeps(undefined);
+
+    await expect(handleFreeText(ctx, deps)).rejects.toThrow('403');
+    expect(deps.saveUnanswered).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, makeService(answer({ needsManager: true, productIds: [] }))])('keeps the reply when the save fails', async (service) => {
+    const { ctx, replies } = makeCtx(QUESTION);
+    const saveUnanswered = jest.fn().mockRejectedValue(new Error('db down'));
+
+    await expect(handleFreeText(ctx, makeDeps(service, { saveUnanswered }))).resolves.toBeUndefined();
+
+    expect(saveUnanswered).toHaveBeenCalledTimes(1);
+    expect(replies).toHaveLength(1);
+  });
+
+  it('sends the same text whether or not the answer needs a manager', async () => {
+    const [plain, manager] = [makeCtx(QUESTION), makeCtx(QUESTION)];
+    await handleFreeText(plain.ctx, makeDeps(makeService(answer())));
+    await handleFreeText(manager.ctx, makeDeps(makeService(answer({ needsManager: true }))));
+    expect(manager.replies).toEqual(plain.replies);
   });
 });
 

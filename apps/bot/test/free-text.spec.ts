@@ -40,6 +40,7 @@ function makeDeps(overrides: Partial<AssistantDeps<FreeTextContext>> = {}) {
   const deps: AssistantDeps<FreeTextContext> = {
     matchFaq: jest.fn().mockResolvedValue(null),
     showMyOrders: jest.fn().mockResolvedValue(undefined),
+    saveUnanswered: jest.fn().mockResolvedValue(undefined),
     getContacts: jest.fn().mockResolvedValue({ supportPhone: '+380501112233', supportEmail: 'help@shop.test' }),
     listTopics: jest.fn().mockResolvedValue(topics),
     findAnswer: jest.fn().mockResolvedValue(null),
@@ -201,11 +202,13 @@ describe('answerFaqTopic', () => {
 
   it('answers the callback query and falls back when the entry was disabled or deleted', async () => {
     const { ctx, replies, answered } = makeCtx();
+    const deps = makeDeps({ findAnswer: jest.fn().mockResolvedValue(null) });
 
-    await answerFaqTopic(ctx, 'delivery', makeDeps({ findAnswer: jest.fn().mockResolvedValue(null) }));
+    await answerFaqTopic(ctx, 'delivery', deps);
 
     expect(answered).toHaveLength(1);
     expect(replies).toHaveLength(1);
+    expect(deps.saveUnanswered).not.toHaveBeenCalled();
     expect(buttons(replies[0].other?.reply_markup).at(-1)).toMatchObject({ callback_data: 'cat_list' });
   });
 

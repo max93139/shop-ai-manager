@@ -6,7 +6,8 @@ import { searchNpSettlements, getNpWarehouses } from './nova-poshta';
 import { createPrismaSessionStorage } from './session-storage';
 import { createMonobankInvoice } from './monobank';
 import { plainMarkdown, productCaption } from './product-caption';
-import { PRIVACY_NOTE, createAssistant } from './assistant';
+import { createAssistant, privacyNote } from './assistant';
+import { startCleanup } from './assistant/unanswered';
 import { chatSessionKey, useChatSession } from './chat-session';
 import { launchBot } from './launch';
 import { placeOrder, UnavailableItemError } from './place-order';
@@ -1205,7 +1206,7 @@ async function helpText() {
     `• Для перегляду товарів виберіть 🛍 **Каталог товарів**\n` +
     `• Оберіть категорію ➡️ модель ➡️ колір ➡️ розмір\n` +
     `• Для оформлення замовлення перейдіть у 🛒 **Мій кошик** та заповніть контактні дані\n` +
-    (assistant.enabled ? `• ${PRIVACY_NOTE}\n` : '') +
+    `• ${privacyNote(assistant.enabled)}\n` +
     (contacts.length
       ? `• Якщо у вас виникли запитання, звертайтесь:\n${contacts.join('\n')}`
       : `• Якщо у вас виникли запитання, наш менеджер завжди на зв'язку.`)
@@ -1281,5 +1282,9 @@ if (token) {
   handle.finished.catch((err) => {
     console.error('Failed to start Telegram Bot:', describeError(err));
   });
-  stopOnSignals(handle, () => prisma.$disconnect());
+  const stopCleanup = startCleanup();
+  stopOnSignals(handle, () => {
+    stopCleanup();
+    return prisma.$disconnect();
+  });
 }

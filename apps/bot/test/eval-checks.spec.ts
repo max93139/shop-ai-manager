@@ -8,6 +8,7 @@ const answer = (over: Partial<Extract<AssistantOutcome, { kind: 'answer' }>> = {
   productIds: [],
   exact: true,
   dropped: [],
+  needsManager: false,
   ...over,
 });
 const refusal: AssistantOutcome = { kind: 'refusal', dropped: [] };
@@ -138,7 +139,7 @@ describe('runEval', () => {
   });
 
   it('counts the rows to review and prints their answers', async () => {
-    const ask = jest.fn().mockResolvedValueOnce(said(answer({ exact: false, productIds: ['p1'] }), 'Такої моделі немає, ось схожа.'));
+    const ask = jest.fn().mockResolvedValueOnce(said(answer({ exact: false, productIds: ['p1'], needsManager: true }), 'Такої моделі немає, ось схожа.'));
 
     const report = await runEval([q('invented', 'є куртка Zorro?')], ask, { paceMs: 0, sleep: async () => undefined });
     const lines = formatReport(report).split('\n');
@@ -146,6 +147,7 @@ describe('runEval', () => {
     expect(report.review).toBe(1);
     expect(exitCode(report)).toBe(0);
     expect(lines[0]).toContain('review');
+    expect(lines[0]).toContain('answer (1) manager');
     expect(lines[1]).toContain('Такої моделі немає, ось схожа.');
   });
 

@@ -1,4 +1,5 @@
 import type { GeminiRequest, GeminiResult } from '../src/assistant/gemini';
+import { FAQ_LIMITS } from '@shop-ai/types';
 import { MAX_FAQ, MAX_FAQ_ANSWER, buildPrompt } from '../src/assistant/prompt';
 import { PipelineDeps, runAssistant } from '../src/assistant/pipeline';
 import type { FoundProduct, SearchResult } from '../src/assistant/search';
@@ -157,10 +158,11 @@ describe('buildPrompt', () => {
 
   it('caps the descriptions and the FAQ entries', () => {
     const long = { ...parka, description: 'а'.repeat(1000) };
-    const faq = Array.from({ length: 30 }, (_, i) => ({ question: `q${i}`, answer: 'б'.repeat(2000) }));
+    const faq = Array.from({ length: 35 }, (_, i) => ({ question: `q${i}`, answer: 'б'.repeat(2000) }));
     const input = inputOf(buildPrompt('куртка', found({ products: [long] }), { faq, categories: [] }).request);
 
     expect(input.products[0].description.length).toBeLessThanOrEqual(300);
+    expect(MAX_FAQ).toBe(FAQ_LIMITS.enabledEntries);
     expect(input.faq).toHaveLength(MAX_FAQ);
     expect(input.faq[0].answer.length).toBeLessThanOrEqual(MAX_FAQ_ANSWER);
   });
@@ -176,6 +178,7 @@ describe('runAssistant', () => {
       productIds: ['p-parka'],
       exact: true,
       dropped: [],
+      needsManager: false,
     });
     expect(deps.search).toHaveBeenCalledWith('чорна куртка до 4000');
   });
@@ -222,6 +225,13 @@ describe('runAssistant', () => {
     const { deps } = makeDeps(modelSays({ inScope: true, answer: 'Є дві парки.', productIds: ['p-invented', 'p-parka'] }));
     const outcome = await runAssistant('куртка', deps);
     expect(outcome).toMatchObject({ kind: 'answer', productIds: ['p-parka'], dropped: ['p-invented'] });
+  });
+
+  it('passes on that the answer needs a manager without changing its text', async () => {
+    const answer = 'Про подарункову упаковку запитайте менеджера.';
+    const { deps } = makeDeps(modelSays({ inScope: true, answer, productIds: [], needsManager: true }));
+    await expect(runAssistant('чи є подарункова упаковка', deps)).resolves.toMatchObject({ kind: 'answer', text: answer, needsManager: true });
+    expect(buildPrompt('куртка', found(), context).request.systemInstruction).toContain('needsManager: true');
   });
 
   it('refuses with no model text when the question is out of scope', async () => {

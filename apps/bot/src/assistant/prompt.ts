@@ -1,11 +1,12 @@
+import { FAQ_LIMITS } from '@shop-ai/types';
 import { categoryLabel } from './dictionary';
 import type { GeminiRequest } from './gemini';
 import { redact } from './redact';
 import type { SearchResult } from './search';
 
-export const MAX_FAQ = 12;
-export const MAX_FAQ_QUESTION = 150;
-export const MAX_FAQ_ANSWER = 400;
+export const MAX_FAQ: number = FAQ_LIMITS.enabledEntries;
+export const MAX_FAQ_QUESTION: number = FAQ_LIMITS.question;
+export const MAX_FAQ_ANSWER: number = FAQ_LIMITS.assistantAnswer;
 const MAX_DESCRIPTION = 300;
 /** Variants per product; those in stock go first, so a size the shop has is not left out. */
 const MAX_VARIANTS = 60;
@@ -32,6 +33,7 @@ export const SYSTEM_INSTRUCTION = [
   'Відповідь на правила магазину бери лише з faq. Якщо відповіді немає в даних, порадь звернутися до менеджера.',
   'Якщо в питанні названо розмір, колір чи наявність, спершу прямо скажи, чи є саме такий варіант у наявності за variants[].in_stock, а вже потім решту. Виняток — правило про variants_complete нижче.',
   'variants_complete: false — у товару показано не всі варіанти: не кажи, що розміру чи кольору немає, а порадь глянути картку товару.',
+  'needsManager: true, коли питання стосується магазину, але відповіді на нього немає в даних і ти радиш звернутися до менеджера. В усіх інших випадках false, також коли товару просто немає в наявності чи в каталозі.',
   'productIds — id товарів з products, про які йдеться у відповіді, не більше 5; порожній список, якщо товарів немає.',
 ].join('\n');
 

@@ -7,12 +7,14 @@ export interface ModelAnswer {
   inScope: boolean;
   answer: string;
   productIds: string[];
+  /** The data holds no answer, so the text sends the customer to a manager. */
+  needsManager: boolean;
 }
 
 /** Why an answer is not sent; logged as is, never with the text. */
 export type Rejection = 'link' | 'russian' | 'number';
 
-/** The structured answer, or `null` for anything that does not follow the schema. */
+/** The structured answer, or `null` for anything that does not follow the schema; `needsManager` alone may be missing. */
 export function parseModelAnswer(text: string): ModelAnswer | null {
   let value: unknown;
   try {
@@ -21,11 +23,11 @@ export function parseModelAnswer(text: string): ModelAnswer | null {
     return null;
   }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const { inScope, answer, productIds } = value as Record<string, unknown>;
+  const { inScope, answer, productIds, needsManager } = value as Record<string, unknown>;
   if (typeof inScope !== 'boolean' || typeof answer !== 'string') return null;
   if (!Array.isArray(productIds) || !productIds.every((id) => typeof id === 'string')) return null;
   if (inScope && !answer.trim()) return null;
-  return { inScope, answer, productIds };
+  return { inScope, answer, productIds, needsManager: needsManager === true };
 }
 
 /** Ids the search returned, in the model's order, at most `MAX_SHOWN`; the others are reported as dropped. */
