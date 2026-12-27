@@ -346,6 +346,51 @@ export interface TranslationDictionary {
   notifOpenInventory: string;
   notifLoadFailed: string;
   notifDelete: string;
+  faqTitle: string;
+  faqSubtitle: string;
+  faqTabAnswers: string;
+  faqTabQuestions: string;
+  faqNewBtn: string;
+  faqBotBadge: string;
+  faqEnabled: string;
+  faqEdit: string;
+  faqDelete: string;
+  faqDeleteTitle: string;
+  faqDeleteText: string;
+  faqDeleteSlugText: string;
+  faqEmptyTitle: string;
+  faqEmptyDesc: string;
+  faqNoQuestionsTitle: string;
+  faqNoQuestionsDesc: string;
+  faqLoadFailed: string;
+  faqRetry: string;
+  faqLastAsked: string;
+  faqCreateFromQuestion: string;
+  faqDismiss: string;
+  faqDismissTitle: string;
+  faqDismissText: string;
+  faqCancel: string;
+  faqFormNewTitle: string;
+  faqFormEditTitle: string;
+  faqSourceLabel: string;
+  faqQuestionLabel: string;
+  faqPhrasesLabel: string;
+  faqPhrasesHint: string;
+  faqAnswerLabel: string;
+  faqAnswerHint: string;
+  faqDiscardText: string;
+  faqKeepEditing: string;
+  faqDiscard: string;
+  faqErrRequired: string;
+  faqErrNoWords: string;
+  faqErrTooLong: string;
+  faqErrPhrasesCount: string;
+  faqErrPhraseLength: string;
+  faqErrPlaceholder: string;
+  faqErrDuplicate: string;
+  faqErrLimit: string;
+  faqErrGeneric: string;
+  faqErrNotFound: string;
   notifNewCount: string;
 
   analyticsTitle: string;
@@ -910,6 +955,51 @@ export const translations: Record<Language, TranslationDictionary> = {
     notifOpenInventory: 'Перейти до складу',
     notifLoadFailed: 'Не вдалося завантажити сповіщення',
     notifDelete: 'Видалити сповіщення',
+    faqTitle: 'Питання та відповіді',
+    faqSubtitle: 'Готові відповіді бота та питання, на які він не відповів',
+    faqTabAnswers: 'Відповіді',
+    faqTabQuestions: 'Без відповіді',
+    faqNewBtn: 'Нова відповідь',
+    faqBotBadge: 'Кнопка в боті',
+    faqEnabled: 'Увімкнено',
+    faqEdit: 'Редагувати',
+    faqDelete: 'Видалити',
+    faqDeleteTitle: 'Видалити відповідь?',
+    faqDeleteText: 'Бот більше не відповідатиме на це питання готовою відповіддю.',
+    faqDeleteSlugText: 'Кнопка цієї теми зникне з бота. Щоб мати змогу повернути відповідь, краще вимкніть її.',
+    faqEmptyTitle: 'Ще немає відповідей',
+    faqEmptyDesc: 'Додайте першу готову відповідь для бота.',
+    faqNoQuestionsTitle: 'Немає питань без відповіді',
+    faqNoQuestionsDesc: 'Тут з’являтимуться питання, на які бот не зміг відповісти.',
+    faqLoadFailed: 'Не вдалося завантажити дані',
+    faqRetry: 'Спробувати ще раз',
+    faqLastAsked: 'востаннє',
+    faqCreateFromQuestion: 'Створити відповідь',
+    faqDismiss: 'Прибрати',
+    faqDismissTitle: 'Прибрати питання?',
+    faqDismissText: 'Питання зникне зі списку. Цю дію не можна скасувати.',
+    faqCancel: 'Скасувати',
+    faqFormNewTitle: 'Нова відповідь',
+    faqFormEditTitle: 'Редагування відповіді',
+    faqSourceLabel: 'Питання покупця',
+    faqQuestionLabel: 'Питання',
+    faqPhrasesLabel: 'Фрази',
+    faqPhrasesHint: 'Інші способи запитати те саме, по одній у рядку.',
+    faqAnswerLabel: 'Відповідь',
+    faqAnswerHint: 'У власних відповідях AI-асистент бачить лише перші {count} символів.',
+    faqDiscardText: 'Зміни не збережено. Закрити форму?',
+    faqKeepEditing: 'Продовжити',
+    faqDiscard: 'Закрити без збереження',
+    faqErrRequired: 'Заповніть це поле',
+    faqErrNoWords: 'Додайте літери або цифри',
+    faqErrTooLong: 'Скоротіть до {max} символів',
+    faqErrPhrasesCount: 'Не більше {max} фраз',
+    faqErrPhraseLength: 'Кожна фраза: не довше {max} символів',
+    faqErrPlaceholder: 'Приберіть позначку [номер], [email] або [нік]',
+    faqErrDuplicate: '«{text}» вже є в іншій відповіді або зайнято ботом',
+    faqErrLimit: 'Увімкнених відповідей може бути не більше {max}. Вимкніть одну з наявних.',
+    faqErrGeneric: 'Не вдалося зберегти зміни. Спробуйте ще раз.',
+    faqErrNotFound: 'Цю відповідь уже видалено.',
     notifNewCount: 'нових',
 
     analyticsTitle: 'Аналітика та ефективність',
@@ -1341,6 +1431,51 @@ export const translations: Record<Language, TranslationDictionary> = {
     notifOpenInventory: 'Open inventory',
     notifLoadFailed: 'Could not load notifications',
     notifDelete: 'Delete notification',
+    faqTitle: 'Questions & Answers',
+    faqSubtitle: 'Ready answers of the bot and the questions it could not answer',
+    faqTabAnswers: 'Answers',
+    faqTabQuestions: 'Unanswered',
+    faqNewBtn: 'New answer',
+    faqBotBadge: 'Bot button',
+    faqEnabled: 'Enabled',
+    faqEdit: 'Edit',
+    faqDelete: 'Delete',
+    faqDeleteTitle: 'Delete the answer?',
+    faqDeleteText: 'The bot will no longer give a ready answer to this question.',
+    faqDeleteSlugText: 'The button of this topic will disappear from the bot. To be able to bring the answer back, disable it instead.',
+    faqEmptyTitle: 'No answers yet',
+    faqEmptyDesc: 'Add the first ready answer for the bot.',
+    faqNoQuestionsTitle: 'No unanswered questions',
+    faqNoQuestionsDesc: 'Questions the bot could not answer will appear here.',
+    faqLoadFailed: 'Could not load the data',
+    faqRetry: 'Try again',
+    faqLastAsked: 'last asked',
+    faqCreateFromQuestion: 'Create answer',
+    faqDismiss: 'Dismiss',
+    faqDismissTitle: 'Dismiss the question?',
+    faqDismissText: 'The question will be removed from the list. This cannot be undone.',
+    faqCancel: 'Cancel',
+    faqFormNewTitle: 'New answer',
+    faqFormEditTitle: 'Edit answer',
+    faqSourceLabel: 'Customer question',
+    faqQuestionLabel: 'Question',
+    faqPhrasesLabel: 'Phrases',
+    faqPhrasesHint: 'Other ways to ask the same, one per line.',
+    faqAnswerLabel: 'Answer',
+    faqAnswerHint: 'In its own replies the AI assistant sees only the first {count} characters.',
+    faqDiscardText: 'Your changes are not saved. Close the form?',
+    faqKeepEditing: 'Keep editing',
+    faqDiscard: 'Discard and close',
+    faqErrRequired: 'Fill in this field',
+    faqErrNoWords: 'Add letters or digits',
+    faqErrTooLong: 'Shorten to {max} characters',
+    faqErrPhrasesCount: 'No more than {max} phrases',
+    faqErrPhraseLength: 'Each phrase: no longer than {max} characters',
+    faqErrPlaceholder: 'Remove the [номер], [email] or [нік] mark',
+    faqErrDuplicate: '"{text}" is already used by another answer or taken by the bot',
+    faqErrLimit: 'No more than {max} answers can be enabled. Disable one of them.',
+    faqErrGeneric: 'Could not save the changes. Try again.',
+    faqErrNotFound: 'This answer has already been deleted.',
     notifNewCount: 'new',
 
     analyticsTitle: 'Analytics & Performance',
