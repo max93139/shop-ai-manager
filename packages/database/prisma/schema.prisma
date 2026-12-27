@@ -184,3 +184,17 @@ model FaqEntry {
 
   @@map("faq_entries")
 }
+
+/// A customer question the bot had no ready answer for. It holds no Telegram id or user, and repeats that are
+/// equal after `normalize()` share one row.
+model UnansweredQuestion {
+  id          String   @id @default(uuid())
+  text        String   @db.Text
+  normalized  String   @unique
+  count       Int      @default(1)
+  createdAt   DateTime @default(now())
+  lastAskedAt DateTime @default(now())
+
+  @@index([lastAskedAt])
+  @@map("unanswered_questions")
+}

@@ -10,6 +10,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { SettingsModule } from './modules/settings/settings.module';
 import { NovaPoshtaModule } from './modules/nova-poshta/nova-poshta.module';
 import { PaymentsModule } from './modules/payments/payments.module';
+import { FaqModule } from './modules/faq/faq.module';
 
 @Controller()
 export class AppController {
@@ -32,6 +33,7 @@ export class AppController {
     SettingsModule,
     NovaPoshtaModule,
     PaymentsModule,
+    FaqModule,
   ],
   controllers: [AppController],
 })

@@ -1,4 +1,6 @@
-import { normalize } from '../src/assistant/normalize';
+import { readdirSync, readFileSync } from 'fs';
+import { join } from 'path';
+import { normalize } from '@shop-ai/types';
 
 describe('normalize', () => {
   it('lowercases and trims', () => {
@@ -31,5 +33,36 @@ describe('normalize', () => {
 
   it('returns an empty string for text without letters', () => {
     expect(normalize('?!...')).toBe('');
+  });
+
+  it.each([
+    ["'так", 'так'],
+    ["так'", 'так'],
+    ["''так''", 'так'],
+    ["так ' ні", 'так ні'],
+    ["так', 'ні'!", 'так ні'],
+    ["п'ять", "п'ять"],
+    ["об'єм", "об'єм"],
+    ["'п'ять'", "п'ять"],
+    ["п''ять", 'пять'],
+    ["п'я'т'ь", "п'я'т'ь"],
+    ["'''", ''],
+    ["а ''' б", 'а б'],
+  ])('keeps an apostrophe only between two letters or digits: %s', (input, expected) => {
+    expect(normalize(input)).toBe(expected);
+  });
+
+  it.each(['й', 'ї', 'Й', 'Ї'])('treats decomposed %s as the composed letter', (letter) => {
+    const composed = letter.normalize('NFC');
+
+    expect(normalize(`мо${letter.normalize('NFD')}`)).toBe(`мо${composed.toLowerCase()}`);
+  });
+
+  it('uses no regex lookbehind, which Safari before 16.4 cannot parse', () => {
+    const sources = join(__dirname, '../../../packages/types/src');
+    const files = readdirSync(sources).filter((file) => file.endsWith('.ts'));
+    const withLookbehind = files.filter((file) => /\(\?<[=!]/.test(readFileSync(join(sources, file), 'utf8')));
+
+    expect(withLookbehind).toEqual([]);
   });
 });

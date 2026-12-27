@@ -1,5 +1,5 @@
 import { ATTRIBUTE_PREPOSITIONS, COLOURS, KINDS, STOP_WORDS, WHOLE_CATEGORY_WORDS } from './dictionary';
-import { normalize } from './normalize';
+import { normalize } from '@shop-ai/types';
 
 /** One thing the customer asks for: its categories and, when the word is more specific, names to narrow by. */
 export interface ProductKind {
