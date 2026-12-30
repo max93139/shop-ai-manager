@@ -55,6 +55,8 @@ export default function Header() {
         return t.smartAssistant;
       case '/notifications':
         return t.notifications;
+      case '/faq':
+        return t.faqTitle;
       case '/settings':
         return t.settings;
       default:
